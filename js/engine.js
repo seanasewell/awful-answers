@@ -63,10 +63,18 @@
       seenB.add(k);
       black.push(o);
     }
-    return { white, black };
+    // Personal templates use {name} (and optionally {name2}) for players' names.
+    const pwhite = [...new Set((deck.personalWhite || []).map((t) => String(t).trim()).filter(Boolean))];
+    const pblack = (deck.personalBlack || []).map(makeBlack).filter(Boolean);
+    return { white, black, pwhite, pblack };
   }
 
-  const DEFAULT_SETTINGS = { pointsToWin: 7, handSize: 10, reboot: true, revealOneByOne: true };
+  const isTemplate = (t) => /\{name2?\}/.test(t);
+
+  // How often a freshly drawn card is a personalized one: [white, black]
+  const PERSONAL_RATES = { off: [0, 0], some: [0.1, 0.2], lots: [0.25, 0.4] };
+
+  const DEFAULT_SETTINGS = { pointsToWin: 7, handSize: 10, reboot: true, revealOneByOne: true, personal: 'some' };
 
   class Game {
     constructor(deck) {
@@ -82,6 +90,7 @@
         judgeOrder: [],
         revealed: 0,
         hostIsDisplay: false,
+        personalUsed: [],
         result: null,
         winnerId: null,
         settings: Object.assign({}, DEFAULT_SETTINGS),
@@ -105,6 +114,9 @@
       g.s = data.s;
       g.s.settings = Object.assign({}, DEFAULT_SETTINGS, g.s.settings);
       if (g.s.revealed == null) g.s.revealed = g.s.judgeOrder.length;
+      if (!g.s.personalUsed) g.s.personalUsed = [];
+      if (!g.deck.pwhite) g.deck.pwhite = [];
+      if (!g.deck.pblack) g.deck.pblack = [];
       return g;
     }
 
@@ -134,7 +146,49 @@
     isHost(id) {
       return !!id && (id === this.s.hostId || id === this.adminId());
     }
-    _drawWhite() {
+    // ---------- personalized cards ----------
+    _pickNames(count, excludeId) {
+      const names = shuffle(this.s.players.filter((p) => p.id !== excludeId).map((p) => p.name));
+      return names.length >= count ? names.slice(0, count) : null;
+    }
+    _fillTemplate(templates, excludeId, keyOf) {
+      if (!templates.length) return null;
+      const used = new Set(this.s.personalUsed);
+      for (let tries = 0; tries < 12; tries++) {
+        const t = templates[Math.floor(Math.random() * templates.length)];
+        const text = keyOf(t);
+        const names = this._pickNames(/\{name2\}/.test(text) ? 2 : 1, excludeId);
+        if (!names) continue;
+        const out = text.replace(/\{name\}/g, names[0]).replace(/\{name2\}/g, names[1] || names[0]);
+        if (used.has(out)) continue;
+        this.s.personalUsed.push(out);
+        if (this.s.personalUsed.length > 500) this.s.personalUsed.shift();
+        return { t, out };
+      }
+      return null;
+    }
+    _personalWhite(forId) {
+      const r = this._fillTemplate(this.deck.pwhite, forId, (t) => t);
+      if (!r) return null;
+      this.deck.white.push(r.out);
+      return this.deck.white.length - 1;
+    }
+    _personalBlack() {
+      const r = this._fillTemplate(this.deck.pblack, null, (b) => b.text);
+      if (!r) return null;
+      this.deck.black.push(Object.assign({}, r.t, { text: r.out, personal: true }));
+      return this.deck.black.length - 1;
+    }
+    _rate(i) {
+      if (this.s.players.length < 2) return 0;
+      return (PERSONAL_RATES[this.s.settings.personal] || PERSONAL_RATES.off)[i];
+    }
+
+    _drawWhite(forId) {
+      if (Math.random() < this._rate(0)) {
+        const c = this._personalWhite(forId);
+        if (c != null) return c;
+      }
       if (!this.s.whiteDeck.length) {
         if (!this.s.whiteDiscard.length) return null;
         this.s.whiteDeck = shuffle(this.s.whiteDiscard);
@@ -143,6 +197,10 @@
       return this.s.whiteDeck.pop();
     }
     _drawBlack() {
+      if (Math.random() < this._rate(1)) {
+        const c = this._personalBlack();
+        if (c != null) return c;
+      }
       if (!this.s.blackDeck.length) {
         if (!this.s.blackDiscard.length) return null;
         this.s.blackDeck = shuffle(this.s.blackDiscard);
@@ -152,7 +210,7 @@
     }
     _dealTo(p, target) {
       while (p.hand.length < target) {
-        const c = this._drawWhite();
+        const c = this._drawWhite(p.id);
         if (c == null) break;
         p.hand.push(c);
       }
@@ -265,6 +323,7 @@
       }
       if (patch.reboot != null) st.reboot = !!patch.reboot;
       if (patch.revealOneByOne != null) st.revealOneByOne = !!patch.revealOneByOne;
+      if (patch.personal != null && PERSONAL_RATES[patch.personal]) st.personal = patch.personal;
       this._bump();
       return { ok: true };
     }
@@ -278,6 +337,11 @@
         const t = String(raw).trim();
         if (!t || haveW.has(t.toLowerCase())) continue;
         haveW.add(t.toLowerCase());
+        if (isTemplate(t)) {
+          this.deck.pwhite.push(t);
+          w++;
+          continue;
+        }
         this.deck.white.push(t);
         const i = this.deck.white.length - 1;
         this.s.whiteDeck.splice(Math.floor(Math.random() * (this.s.whiteDeck.length + 1)), 0, i);
@@ -288,6 +352,11 @@
         const o = makeBlack(raw);
         if (!o || haveB.has(o.text.toLowerCase())) continue;
         haveB.add(o.text.toLowerCase());
+        if (isTemplate(o.text)) {
+          this.deck.pblack.push(o);
+          b++;
+          continue;
+        }
         this.deck.black.push(o);
         const i = this.deck.black.length - 1;
         this.s.blackDeck.splice(Math.floor(Math.random() * (this.s.blackDeck.length + 1)), 0, i);
@@ -338,7 +407,12 @@
         this._endGame();
         return;
       }
-      for (const p of this.s.players) this._dealTo(p, this._targetHand(p));
+      for (const p of this.s.players) {
+        const target = this._targetHand(p);
+        // A cancelled "Draw 2" round can leave extra cards behind — put hands back to normal size.
+        while (p.hand.length > target) this.s.whiteDiscard.push(p.hand.splice(Math.floor(Math.random() * p.hand.length), 1)[0]);
+        this._dealTo(p, target);
+      }
       const czar = this.player(this.s.czarId);
       this._bump(event || `Round ${this.s.round} — ${czar ? czar.name : '?'} is the Card Czar`);
     }

@@ -53,6 +53,17 @@ The TV shows the big QR code, the black card, who has played, the answers and th
 
 **Already playing on phones?** Open the ☰ menu, copy the **Put it on a TV** link, and open it on the laptop or TV. It joins as a viewer and isn't counted as a player.
 
+## Personalized cards
+
+Players' names get mixed into the deck. Some white cards will mention someone else at the table ("Sean's browser history."), and some black cards will too ("What is Sean hiding in the basement? _"). You never get a white card with your own name on it. People who join mid-game are added to the mix.
+
+The host sets this in the lobby under **Players' names on cards**:
+- **Off**
+- **A sprinkle** (the default): about 1 in 10 white cards and 1 in 5 black cards
+- **Lots**
+
+To write your own, use `{name}` in a custom card (or `{name2}` for a second, different player). You can add them in the lobby, or in the `personalWhite` / `personalBlack` lists in `js/cards.js`.
+
 ## Rules (standard)
 
 - Everyone holds 10 white cards.

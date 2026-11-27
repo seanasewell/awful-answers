@@ -69,4 +69,24 @@ for(let trial=0;trial<200;trial++){
   assert.ok(g.start('display').ok); assert.ok(g.s.players.every(p=>p.hand.length>=10)); assert.strictEqual(g.view(null).me,null);
   assert.ok(g.s.czarId!=='display');
   assert.strictEqual(g.remove('display',a).ok,true); assert.strictEqual(g.isHost(b),true,'admin passes on'); }
+// personalized cards
+{ const g=new Game(window.DECK); const h=g.join('Sean').player.id; g.join('Maria'); g.join('Tyrone'); g.join('Kim');
+  g.updateSettings(h,{personal:'lots'}); g.start(h);
+  let pw=0,pb=0,selfName=0;
+  for(let r=0;r<60;r++){
+    const b=g.blackCard(); if(/Sean|Maria|Tyrone|Kim/.test(b.text)) pb++; assert.ok(!/\{name/.test(b.text));
+    for(const p of g.s.players){ for(const c of p.hand){ const t=g.deck.white[c]; assert.ok(!/\{name/.test(t)); } }
+    for(const p of g.s.players){ if(p.id===g.s.czarId) continue; g.submit(p.id,p.hand.slice(0,b.pick)); }
+    while(g.s.revealed<g.s.judgeOrder.length) g.revealNext(g.s.czarId);
+    g.pick(g.s.czarId,0); if(g.s.phase==='gameover'){ g.start(h); continue;} g.nextRound(g.s.czarId); check(g);
+  }
+  const names=['Sean','Maria','Tyrone','Kim'];
+  pw=g.deck.white.filter(t=>names.some(n=>t.includes(n))).length;
+  assert.ok(pw>10,'personal whites generated: '+pw); assert.ok(pb>5,'personal blacks: '+pb);
+  // off => none
+  const g2=new Game(window.DECK); const h2=g2.join('Sean').player.id; g2.join('Maria'); g2.join('Kim'); g2.updateSettings(h2,{personal:'off'}); g2.start(h2);
+  assert.ok(!g2.deck.white.some(t=>/Sean|Maria|Kim/.test(t)));
+  // custom template
+  g2.s.phase='lobby'; const r=g2.addCustomCards(h2,['{name} forgot the ice.'],['Why is {name} like this? _']); assert.strictEqual(g2.deck.pwhite.slice(-1)[0],'{name} forgot the ice.');
+  console.log('personal: white generated',pw,'black rounds',pb,'of 60'); }
 console.log('OK games',games,'rounds',rounds);

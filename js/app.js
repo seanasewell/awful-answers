@@ -120,6 +120,11 @@
     A.hostPid = hs.hostPid || null;
     A.display = !!hs.display;
     A.game = Engine.Game.fromJSON(hs.game);
+    if (!A.game.deck.pwhite.length && !A.game.deck.pblack.length) {
+      const d = Engine.normalizeDeck(window.DECK);
+      A.game.deck.pwhite = d.pwhite;
+      A.game.deck.pblack = d.pblack;
+    }
     const me = A.game.player(A.hostPid);
     A.name = me ? me.name : '';
     for (const p of A.game.s.players) p.connected = p.id === A.hostPid;
@@ -656,12 +661,20 @@
         <h3>Game settings</h3>
         <label class="setting">Points to win
           <select data-setting="pointsToWin">${opts.join('')}</select></label>
+        <label class="setting">Players' names on cards
+          <select data-setting="personal">${[
+            ['off', 'Off'],
+            ['some', 'A sprinkle'],
+            ['lots', 'Lots'],
+          ]
+            .map(([k, l]) => `<option value="${k}"${st.personal === k ? ' selected' : ''}>${l}</option>`)
+            .join('')}</select></label>
         <label class="setting chk"><input type="checkbox" data-setting="reboot"${st.reboot ? ' checked' : ''}>
           <span><b>Rebooting the Universe</b> — players may trade in 1 point to swap their whole hand.</span></label>
         <label class="setting chk"><input type="checkbox" data-setting="revealOneByOne"${st.revealOneByOne ? ' checked' : ''}>
           <span><b>Reveal answers one at a time</b> — the Card Czar taps to flip each answer so it can be read out.</span></label>
         <details class="custom"><summary>Add your own cards (${v.deck.white} white &middot; ${v.deck.black} black in the deck)</summary>
-          <p class="fine">One card per line. For black cards, use _ for each blank.</p>
+          <p class="fine">One card per line. For black cards, use _ for each blank. Write {name} to drop in a random player's name.</p>
           <textarea id="cw" rows="4" placeholder="White cards, one per line"></textarea>
           <textarea id="cb" rows="3" placeholder="Black cards, one per line (use _ for blanks)"></textarea>
           <button class="btn small" data-a="addcards">Add cards</button>
