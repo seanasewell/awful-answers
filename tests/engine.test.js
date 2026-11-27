@@ -25,6 +25,10 @@ for(let trial=0;trial<200;trial++){
       if(Math.random()<0.05){ const r=g.join('Late'+guard); if(r.ok) assert.strictEqual(r.player.hand.length,10); }
     } else if(g.s.phase==='judging'){
       assert.strictEqual(g.pick('nobody',0).ok,false);
+      if(g.s.judgeOrder.length>1){ assert.strictEqual(g.pick(g.s.czarId,0).ok,false,'must reveal first'); }
+      const vj=g.view(g.s.players.find(p=>p.id!==g.s.czarId).id); assert.ok(vj.answers.slice(g.s.revealed).every(a=>a===null),'unrevealed hidden');
+      while(g.s.revealed<g.s.judgeOrder.length) assert.ok(g.revealNext(g.s.czarId).ok);
+      assert.strictEqual(g.revealNext(g.s.czarId).ok,false);
       const r=g.pick(g.s.czarId,Math.floor(Math.random()*g.s.judgeOrder.length)); assert.ok(r.ok,r.error); rounds++;
     } else if(g.s.phase==='reveal'){
       const prev=g.s.czarId; assert.ok(g.nextRound(prev).ok); assert.notStrictEqual(g.s.czarId,prev);
@@ -59,4 +63,10 @@ for(let trial=0;trial<200;trial++){
   const vv=JSON.stringify(g.view(others[1].id)); assert.ok(!vv.includes(others[2].token)); }
 // min players
 { const g=new Game(window.DECK); const h=g.join('H').player.id; g.join('A'); assert.strictEqual(g.start(h).ok,false); }
+// TV/display host
+{ const g=new Game(window.DECK); g.setDisplayHost(); const a=g.join('Ann').player.id; const b=g.join('Bo').player.id; const c=g.join('Cy').player.id;
+  assert.strictEqual(g.isHost(a),true); assert.strictEqual(g.isHost(b),false); assert.strictEqual(g.isHost('display'),true);
+  assert.ok(g.start('display').ok); assert.ok(g.s.players.every(p=>p.hand.length>=10)); assert.strictEqual(g.view(null).me,null);
+  assert.ok(g.s.czarId!=='display');
+  assert.strictEqual(g.remove('display',a).ok,true); assert.strictEqual(g.isHost(b),true,'admin passes on'); }
 console.log('OK games',games,'rounds',rounds);

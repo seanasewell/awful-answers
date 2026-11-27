@@ -33,6 +33,7 @@
     sheet: null, // null | 'scores' | 'menu'
     error: '',
     fresh: false,
+    display: false, // this screen is a TV display, not a player
   };
 
   // ---------------- utils ----------------
@@ -43,8 +44,17 @@
   function setUrl(code) {
     const u = new URL(location.href);
     if (code) u.searchParams.set('room', code);
-    else u.searchParams.delete('room');
+    else {
+      u.searchParams.delete('room');
+      u.searchParams.delete('tv');
+    }
     history.replaceState(null, '', u.toString());
+  }
+  function tvUrl() {
+    return shareUrl() + '&tv=1';
+  }
+  function myHostId() {
+    return A.hostPid || 'display';
   }
   function shareUrl() {
     const u = new URL(location.href);
@@ -83,17 +93,22 @@
   }
 
   // ---------------- HOST ----------------
-  const H = { c2p: new Map(), p2c: new Map(), seen: new Map(), beat: null };
+  const H = { c2p: new Map(), p2c: new Map(), seen: new Map(), displays: new Set(), beat: null };
 
-  function createHost(name) {
-    A.name = name;
-    LS.set('aa-name', name);
+  function createHost(name, display) {
     A.code = newCode();
     A.mode = 'host';
     A.fresh = true;
+    A.display = !!display;
     A.game = new Engine.Game(window.DECK);
-    const r = A.game.join(name);
-    A.hostPid = r.player.id;
+    if (display) {
+      A.game.setDisplayHost();
+      A.hostPid = null;
+    } else {
+      A.name = name;
+      LS.set('aa-name', name);
+      A.hostPid = A.game.join(name).player.id;
+    }
     setUrl(A.code);
     saveHost();
     startHostNet();
@@ -102,7 +117,8 @@
   function resumeHost(hs) {
     A.mode = 'host';
     A.code = hs.code;
-    A.hostPid = hs.hostPid;
+    A.hostPid = hs.hostPid || null;
+    A.display = !!hs.display;
     A.game = Engine.Game.fromJSON(hs.game);
     const me = A.game.player(A.hostPid);
     A.name = me ? me.name : '';
@@ -114,7 +130,7 @@
 
   function saveHost() {
     if (A.mode !== 'host') return;
-    LS.set('aa-host-' + A.code, { code: A.code, hostPid: A.hostPid, game: A.game.toJSON(), at: Date.now() });
+    LS.set('aa-host-' + A.code, { code: A.code, hostPid: A.hostPid, display: A.display, game: A.game.toJSON(), at: Date.now() });
   }
 
   function startHostNet() {
@@ -125,7 +141,7 @@
     A.net = Net.host(A.code, {
       onStatus(st) {
         if (st === 'id-taken') {
-          if (A.fresh && A.game.s.players.length === 1) {
+          if (A.fresh && A.game.s.players.length <= (A.display ? 0 : 1)) {
             // super rare: someone else on the internet has this code. Pick another.
             A.net.close();
             LS.del('aa-host-' + A.code);
@@ -160,6 +176,7 @@
   }
 
   function hostDropConn(cid) {
+    H.displays.delete(cid);
     const pid = H.c2p.get(cid);
     H.c2p.delete(cid);
     H.seen.delete(cid);
@@ -175,6 +192,12 @@
     H.seen.set(cid, Date.now());
     if (m.t === 'ping') {
       A.net.send(cid, { t: 'pong' });
+      return;
+    }
+    if (m.t === 'hello' && m.display) {
+      H.displays.add(cid);
+      A.net.send(cid, { t: 'welcome', display: true });
+      A.net.send(cid, { t: 'state', view: A.game.view(null) });
       return;
     }
     if (m.t === 'hello') {
@@ -216,6 +239,7 @@
       case 'submit': return g.submit(pid, p.cards);
       case 'retract': return g.retract(pid);
       case 'pick': return g.pick(pid, p.slot);
+      case 'reveal': return g.revealNext(pid);
       case 'next': return g.nextRound(pid);
       case 'reboot': return g.reboot(pid);
       case 'redraw': return g.redrawBlack(pid);
@@ -248,17 +272,22 @@
     if (A.mode !== 'host') return;
     saveHost();
     for (const [pid, cid] of H.p2c) A.net.send(cid, { t: 'state', view: A.game.view(pid) });
+    if (H.displays.size) {
+      const dv = A.game.view(null);
+      for (const cid of H.displays) A.net.send(cid, { t: 'state', view: dv });
+    }
     setView(A.game.view(A.hostPid));
   }
 
   function closeRoom() {
-    for (const cid of H.p2c.values()) A.net.send(cid, { t: 'closed' });
+    for (const cid of [...H.p2c.values(), ...H.displays]) A.net.send(cid, { t: 'closed' });
     const net = A.net;
     setTimeout(() => net && net.close(), 400);
     clearInterval(H.beat);
     H.c2p.clear();
     H.p2c.clear();
     H.seen.clear();
+    H.displays.clear();
     LS.del('aa-host-' + A.code);
     resetToHome();
   }
@@ -281,8 +310,12 @@
         A.status = 'online';
         C.backoff = 1000;
         C.lastPong = Date.now();
-        const tok = LS.get('aa-token-' + A.code);
-        A.net.send({ t: 'hello', name: A.name, token: tok && tok.token });
+        if (A.display) {
+          A.net.send({ t: 'hello', display: true });
+        } else {
+          const tok = LS.get('aa-token-' + A.code);
+          A.net.send({ t: 'hello', name: A.name, token: tok && tok.token });
+        }
         refresh();
       },
       onDown(reason) {
@@ -312,6 +345,7 @@
     C.lastPong = Date.now();
     switch (m.t) {
       case 'welcome':
+        if (m.display) break;
         LS.set('aa-token-' + A.code, { token: m.token, name: m.name, at: Date.now() });
         A.name = m.name;
         LS.set('aa-name', m.name);
@@ -356,6 +390,8 @@
     A.code = null;
     A.sheet = null;
     A.selected = [];
+    A.display = false;
+    A.hostPid = null;
     A.screen = 'home';
     setUrl(null);
     render();
@@ -387,7 +423,7 @@
 
   function act(a, p = {}) {
     if (A.mode === 'host') {
-      const r = dispatch(A.hostPid, a, p);
+      const r = dispatch(myHostId(), a, p);
       if (r && !r.ok) toast(r.error, 'err');
       else if (a === 'addcards' && r) toast(`Added ${r.white} white and ${r.black} black cards`);
       changed();
@@ -441,6 +477,9 @@
     if (A.screen === 'home') app.innerHTML = homeHTML();
     else if (A.screen === 'join') app.innerHTML = joinHTML();
     else if (A.screen === 'connecting') app.innerHTML = connectingHTML();
+    else if (A.display)
+      app.innerHTML = `<div id="banner"></div><div class="tv"><main class="tv-main"><div id="tvmain"></div><div id="tvctl"></div></main>
+        <aside id="tvside" class="tv-side"></aside></div><div id="sheet"></div>`;
     else
       app.innerHTML = `<header id="top" class="top"></header><div id="banner"></div>
       <div class="layout"><main class="main"><section id="stage" class="stage"></section><section id="play" class="play"></section></main>
@@ -462,6 +501,15 @@
   function refresh() {
     if (A.screen === 'connecting') return patch('connmsg', connMsg());
     if (A.screen !== 'game' || !A.view) return;
+    document.body.classList.toggle('tvmode', A.display);
+    if (A.display) {
+      patch('banner', bannerHTML());
+      patch('tvmain', tvMainHTML());
+      patch('tvctl', tvCtlHTML());
+      patch('tvside', tvSideHTML());
+      patch('sheet', sheetHTML());
+      return;
+    }
     patch('top', topHTML());
     patch('banner', bannerHTML());
     patch('stage', stageHTML());
@@ -480,9 +528,11 @@
       <label class="lbl">Your name</label>
       <input id="name" class="inp" maxlength="20" autocomplete="nickname" placeholder="e.g. Sam" value="${esc(A.name)}">
       <button class="btn primary wide" data-a="create">Start a new game</button>
+      <button class="btn ghost wide" data-a="create-tv">&#128250; Start a game on this screen as the TV</button>
       <div class="or">or join a friend's game</div>
       <div class="row"><input id="code" class="inp code" maxlength="6" placeholder="CODE" autocapitalize="characters"><button class="btn" data-a="join-code">Join</button></div>
-      <p class="fine">Everyone plays on their own phone. The person who starts the game is the host — keep that screen open.</p>
+      <p class="fine">Everyone plays on their own phone. The person who starts the game is the host — keep that screen open.
+      Got a TV? Start the game from a laptop with <b>&#128250; on this screen as the TV</b>, then cast or plug that laptop into the TV.</p>
     </div>`;
   }
 
@@ -493,6 +543,7 @@
       <label class="lbl">Your name</label>
       <input id="name" class="inp" maxlength="20" autocomplete="nickname" placeholder="e.g. Sam" value="${esc(A.name)}">
       <button class="btn primary wide" data-a="join">Join game</button>
+      <button class="btn ghost wide" data-a="join-tv">&#128250; Show this game on this screen as the TV</button>
       <button class="btn ghost wide" data-a="home">Start my own game instead</button>
     </div>`;
   }
@@ -554,8 +605,15 @@
       if (v.me.played) fills = v.me.played;
       else if (A.selected.length) fills = A.selected.map((id) => v.me.hand.find((c) => c.id === id).text);
     }
-    if (v.phase === 'judging' && A.judgeSel != null && v.answers[A.judgeSel]) fills = v.answers[A.judgeSel];
+    if (v.phase === 'judging') fills = judgeFills(v, A.judgeSel);
     return `<div class="status">${statusText()}</div><div class="center">${blackCardHTML(v.black, fills)}</div>`;
+  }
+
+  // Which answer to show in the black card while judging: the selected one, else the newest revealed.
+  function judgeFills(v, sel) {
+    if (sel != null && v.answers[sel]) return v.answers[sel];
+    if (v.revealed > 0 && v.answers[v.revealed - 1]) return v.answers[v.revealed - 1];
+    return null;
   }
 
   function winningCards(r) {
@@ -577,10 +635,49 @@
       }.`;
     }
     if (v.phase === 'judging') {
-      if (me.isCzar) return `<b>Read each answer out loud</b>, then pick your favorite.`;
-      return `<b>${esc(cz ? cz.name : '?')}</b> is choosing the winner…`;
+      const n = v.answers.length;
+      const allOut = v.revealed >= n;
+      if (me.isCzar)
+        return allOut
+          ? `<b>Tap your favorite answer</b> to pick the winner.`
+          : `<b>Tap Reveal</b> to show each answer, then read it out loud. (${v.revealed}/${n})`;
+      return allOut
+        ? `<b>${esc(cz ? cz.name : '?')}</b> is choosing the winner…`
+        : `<b>${esc(cz ? cz.name : '?')}</b> is revealing the answers… (${v.revealed}/${n})`;
     }
     return '';
+  }
+
+  function settingsHTML(v) {
+    const st = v.settings;
+    const opts = [];
+    for (let i = 1; i <= 20; i++) opts.push(`<option${i === st.pointsToWin ? ' selected' : ''}>${i}</option>`);
+    return `<div class="panel">
+        <h3>Game settings</h3>
+        <label class="setting">Points to win
+          <select data-setting="pointsToWin">${opts.join('')}</select></label>
+        <label class="setting chk"><input type="checkbox" data-setting="reboot"${st.reboot ? ' checked' : ''}>
+          <span><b>Rebooting the Universe</b> — players may trade in 1 point to swap their whole hand.</span></label>
+        <label class="setting chk"><input type="checkbox" data-setting="revealOneByOne"${st.revealOneByOne ? ' checked' : ''}>
+          <span><b>Reveal answers one at a time</b> — the Card Czar taps to flip each answer so it can be read out.</span></label>
+        <details class="custom"><summary>Add your own cards (${v.deck.white} white &middot; ${v.deck.black} black in the deck)</summary>
+          <p class="fine">One card per line. For black cards, use _ for each blank.</p>
+          <textarea id="cw" rows="4" placeholder="White cards, one per line"></textarea>
+          <textarea id="cb" rows="3" placeholder="Black cards, one per line (use _ for blanks)"></textarea>
+          <button class="btn small" data-a="addcards">Add cards</button>
+        </details>
+      </div>`;
+  }
+
+  function qrSVG(url) {
+    try {
+      const q = qrcode(0, 'M');
+      q.addData(url);
+      q.make();
+      return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    } catch (e) {
+      return '';
+    }
   }
 
   function lobbyStageHTML() {
@@ -593,25 +690,7 @@
       q.make();
       qr = q.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
     } catch (e) {}
-    const isHost = v.me && v.me.isHost;
-    const st = v.settings;
-    const opts = [];
-    for (let i = 1; i <= 20; i++) opts.push(`<option${i === st.pointsToWin ? ' selected' : ''}>${i}</option>`);
-    const hostTools = isHost
-      ? `<div class="panel">
-        <h3>Game settings</h3>
-        <label class="setting">Points to win
-          <select data-setting="pointsToWin">${opts.join('')}</select></label>
-        <label class="setting chk"><input type="checkbox" data-setting="reboot"${st.reboot ? ' checked' : ''}>
-          <span><b>Rebooting the Universe</b> — players may trade in 1 point to swap their whole hand.</span></label>
-        <details class="custom"><summary>Add your own cards (${v.deck.white} white &middot; ${v.deck.black} black in the deck)</summary>
-          <p class="fine">One card per line. For black cards, use _ for each blank.</p>
-          <textarea id="cw" rows="4" placeholder="White cards, one per line"></textarea>
-          <textarea id="cb" rows="3" placeholder="Black cards, one per line (use _ for blanks)"></textarea>
-          <button class="btn small" data-a="addcards">Add cards</button>
-        </details>
-      </div>`
-      : '';
+    const hostTools = v.me && v.me.isHost ? settingsHTML(v) : '';
     return `<div class="lobby">
       <div class="invite">
         <div class="qr">${qr}</div>
@@ -695,23 +774,25 @@
     }
 
     if (v.phase === 'judging') {
-      const cz = czar();
-      const canPick = me.isCzar || (isHost && cz && !cz.connected);
+      const canPick = me.canJudge;
+      const n = v.answers.length;
+      const allOut = v.revealed >= n;
       let html = `<div class="answers">${v.answers
-        .map(
-          (cards, i) =>
-            `<${canPick ? 'button data-a="answer" data-slot="' + i + '"' : 'div'} class="answer${
-              A.judgeSel === i ? ' sel' : ''
-            }">${cards
-              .map((t, j) => `<span class="atext">${cards.length > 1 ? `<i>${j + 1}</i>` : ''}${esc(t)}</span>`)
-              .join('')}</${canPick ? 'button' : 'div'}>`
-        )
+        .map((cards, i) => {
+          if (!cards) return `<div class="answer down"><span>${i + 1}</span></div>`;
+          const tag = canPick && allOut ? `button data-a="answer" data-slot="${i}"` : 'div';
+          return `<${tag} class="answer${A.judgeSel === i ? ' sel' : ''}${i === v.revealed - 1 && !allOut ? ' fresh' : ''}">${cards
+            .map((t, j) => `<span class="atext">${cards.length > 1 ? `<i>${j + 1}</i>` : ''}${esc(t)}</span>`)
+            .join('')}</${tag.split(' ')[0]}>`;
+        })
         .join('')}</div>`;
       if (canPick) {
-        if (!me.isCzar) html = `<p class="fine center">The Card Czar is offline — as host, you can pick for them.</p>` + html;
-        html += `<div class="dock"><button class="btn primary wide" data-a="pick"${
-          A.judgeSel == null ? ' disabled' : ''
-        }>${A.judgeSel == null ? 'Tap your favorite answer' : 'Pick this as the winner'}</button></div>`;
+        if (!me.isCzar) html = `<p class="fine center">The Card Czar is offline — as host, you can judge for them.</p>` + html;
+        html += allOut
+          ? `<div class="dock"><button class="btn primary wide" data-a="pick"${A.judgeSel == null ? ' disabled' : ''}>${
+              A.judgeSel == null ? 'Tap your favorite answer' : 'Pick this as the winner'
+            }</button></div>`
+          : `<div class="dock"><button class="btn primary wide" data-a="reveal">Reveal answer ${v.revealed + 1} of ${n}</button></div>`;
       }
       if (isHost) html += `<div class="bar"><button class="btn small ghost" data-a="skip">Skip round</button></div>`;
       return html;
@@ -748,6 +829,121 @@
     return '';
   }
 
+
+  // ---------------- TV / big-screen display ----------------
+  function tvMainHTML() {
+    const v = A.view;
+    const cz = czar();
+    const czName = esc(cz ? cz.name : '?');
+    const url = shareUrl();
+    if (v.phase === 'lobby') {
+      const chips = v.players.map((p) => `<span class="chip${p.connected ? '' : ' off'}">${esc(p.name)}</span>`).join('');
+      return `<div class="tv-lobby">
+        <div class="tv-title">${GAME_NAME}<span>A party game for horrible people</span></div>
+        <div class="tv-invite"><div class="qr">${qrSVG(url)}</div>
+          <div><p class="tv-big">Scan to join on your phone</p>
+          <p class="fine">or open <b class="tv-url">${esc(url.replace(/^https?:\/\//, ''))}</b></p>
+          <p class="tv-roomline">Room code <b class="tv-code">${esc(A.code)}</b></p></div></div>
+        <h2>Players (${v.players.length})</h2>
+        <div class="tv-players">${chips || '<span class="fine">Nobody here yet…</span>'}</div>
+        ${A.mode === 'host' ? '' : '<p class="tv-wait">Waiting for the host to start the game…</p>'}
+      </div>`;
+    }
+    if (v.phase === 'playing') {
+      const chips = v.players
+        .filter((p) => !p.isCzar)
+        .map(
+          (p) =>
+            `<span class="chip${p.submitted ? ' done' : ''}${p.connected ? '' : ' off'}">${p.submitted ? '&#10003; ' : ''}${esc(
+              p.name
+            )}</span>`
+        )
+        .join('');
+      return `<div class="tv-status">Round ${v.round} &middot; <b>${czName}</b> is the Card Czar</div>
+        <div class="tv-card">${blackCardHTML(v.black, null)}</div>
+        <div class="tv-progress">Answers in: <b>${v.submittedCount} / ${v.eligibleCount}</b></div>
+        <div class="tv-players">${chips}</div>`;
+    }
+    if (v.phase === 'judging') {
+      const n = v.answers.length;
+      const allOut = v.revealed >= n;
+      const status = allOut
+        ? `<b>${czName}</b> is picking the winner…`
+        : v.revealed === 0
+        ? `<b>${czName}</b>, tap <b>Reveal</b> on your phone to show the first answer`
+        : `Answer <b>${v.revealed}</b> of ${n}`;
+      const row = v.answers
+        .map((cards, i) =>
+          cards
+            ? `<div class="tv-ans${i === v.revealed - 1 ? ' cur' : ''}">${cards.map(esc).join(' <span class="sep">/</span> ')}</div>`
+            : `<div class="tv-ans down">${i + 1}</div>`
+        )
+        .join('');
+      return `<div class="tv-status">${status}</div>
+        <div class="tv-card">${blackCardHTML(v.black, judgeFills(v, null))}</div>
+        <div class="tv-answers">${row}</div>`;
+    }
+    if (v.phase === 'reveal') {
+      const r = v.result;
+      const list = r.entries
+        .map(
+          (e) =>
+            `<div class="result${e.winner ? ' won' : ''}"><div class="who">${esc(e.name)}${e.winner ? ' &#127942;' : ''}</div><div class="what">${e.cards
+              .map(esc)
+              .join(' <span class="sep">/</span> ')}</div></div>`
+        )
+        .join('');
+      return `<div class="tv-status win">&#127942; <b>${esc(r.winnerName)}</b> wins the round!</div>
+        <div class="tv-card">${blackCardHTML(r.black, winningCards(r))}</div>
+        <div class="results tv-results">${list}</div>
+        ${A.mode === 'host' ? '' : `<p class="tv-wait">Waiting for <b>${czName}</b> to start the next round…</p>`}`;
+    }
+    if (v.phase === 'gameover') {
+      return `<div class="trophy"><div class="big">&#127942;</div><h1 class="tv-winner">${v.winner ? esc(v.winner) + ' wins!' : 'Game over'}</h1></div>
+        ${v.result ? `<div class="tv-card">${blackCardHTML(v.result.black, winningCards(v.result))}</div>` : ''}
+        ${A.mode === 'host' ? '' : '<p class="tv-wait">Waiting for the host to start a new game…</p>'}`;
+    }
+    return '';
+  }
+
+  // Buttons for the screen that is running the game (e.g. a laptop hooked up to the TV).
+  function tvCtlHTML() {
+    const v = A.view;
+    if (A.mode !== 'host') return '';
+    const n = v.players.length;
+    if (v.phase === 'lobby')
+      return `<div class="tv-controls"><button class="btn primary" data-a="start"${n < 3 ? ' disabled' : ''}>Start game (${n} player${
+        n === 1 ? '' : 's'
+      })</button>${n < 3 ? '<span class="fine">Need at least 3 players.</span>' : ''}</div>${settingsHTML(v)}`;
+    if (v.phase === 'playing') {
+      const b = [];
+      if (v.submittedCount > 0 && v.submittedCount < v.eligibleCount)
+        b.push('<button class="btn small" data-a="force">Stop waiting — judge now</button>');
+      b.push('<button class="btn small ghost" data-a="skip">Skip round</button>');
+      return `<div class="tv-controls">${b.join('')}</div>`;
+    }
+    if (v.phase === 'judging') return `<div class="tv-controls"><button class="btn small ghost" data-a="skip">Skip round</button></div>`;
+    if (v.phase === 'reveal') return `<div class="tv-controls"><button class="btn primary" data-a="next">Next round</button></div>`;
+    if (v.phase === 'gameover')
+      return `<div class="tv-controls"><button class="btn primary" data-a="start"${n < 3 ? ' disabled' : ''}>Play again</button></div>`;
+    return '';
+  }
+
+  function tvSideHTML() {
+    const v = A.view;
+    const url = shareUrl();
+    const join =
+      v.phase === 'lobby'
+        ? ''
+        : `<div class="tv-join"><div class="qr">${qrSVG(url)}</div><div><div class="fine">Join any time</div><div class="tv-code">${esc(
+            A.code
+          )}</div></div></div>`;
+    const menu = `<button class="btn small ghost tv-menu" data-a="sheet" data-s="menu">&#9776; Menu</button>`;
+    return `<h2>Scoreboard</h2><p class="fine">First to ${v.settings.pointsToWin}${v.round ? ` &middot; Round ${v.round}` : ''}</p>${scoreListHTML(
+      A.mode === 'host'
+    )}${join}${menu}`;
+  }
+
   function scoreListHTML(withControls) {
     const v = A.view;
     const me = v.me || {};
@@ -762,7 +958,7 @@
           (p.isCzar && v.phase !== 'lobby' && v.phase !== 'gameover' ? ' <i class="tag czar">czar</i>' : '') +
           (p.isHost ? ' <i class="tag">host</i>' : '');
         const kick =
-          withControls && me.isHost && !p.isHost
+          withControls && (me.isHost || A.display) && (A.display || !p.isHost)
             ? `<button class="x" data-a="kick" data-id="${p.id}" aria-label="Remove ${esc(p.name)}">&times;</button>`
             : '';
         return `<li class="${p.id === me.id ? 'me' : ''}${p.connected ? '' : ' off'}${
@@ -799,10 +995,19 @@
       body = `<h2>Invite more players</h2><div class="invite small"><div class="qr">${qr}</div>
         <div class="invite-text"><div class="codebig">Room <b>${esc(A.code)}</b></div>
         <div class="row"><input class="inp link" readonly value="${esc(url)}" onclick="this.select()"><button class="btn small" data-a="copy">Copy</button></div></div></div>
+        <h2>Put it on a TV</h2>
+        <p class="fine">Open this link on a laptop or smart TV (then cast or plug it into the TV). It shows the black card, answers and scores — no hand.</p>
+        <div class="row"><input class="inp link" readonly value="${esc(tvUrl())}" onclick="this.select()"><button class="btn small" data-a="copy-tv">Copy</button></div>
         <h2>Game</h2><div class="menu">
         ${v.settings.reboot && me.score > 0 && running && v.phase !== 'judging' ? '<button class="btn wide" data-a="reboot">Reboot the Universe (trade 1 point for a new hand)</button>' : ''}
         ${me.isHost && running ? '<button class="btn wide" data-a="skip">Skip this round</button><button class="btn wide" data-a="end">End game now</button>' : ''}
-        ${me.isHost ? '<button class="btn wide danger" data-a="close-room">Close the room for everyone</button>' : '<button class="btn wide danger" data-a="leave">Leave game</button>'}
+        ${
+          A.mode === 'host'
+            ? `${A.display && running ? '<button class="btn wide" data-a="end">End game now</button>' : ''}<button class="btn wide danger" data-a="close-room">Close the room for everyone</button>`
+            : A.display
+            ? '<button class="btn wide danger" data-a="home">Stop showing this game</button>'
+            : '<button class="btn wide danger" data-a="leave">Leave game</button>'
+        }
         </div>`;
     }
     return `<div class="sheet-bg" data-a="sheet-close"></div><div class="sheet"><button class="x sheet-x" data-a="sheet-close" aria-label="Close">&times;</button>${body}</div>`;
@@ -848,6 +1053,25 @@
         if (n) startClient();
         break;
       }
+      case 'create-tv':
+        createHost(null, true);
+        break;
+      case 'join-tv': {
+        A.display = true;
+        const u = new URL(location.href);
+        u.searchParams.set('tv', '1');
+        history.replaceState(null, '', u.toString());
+        startClient();
+        break;
+      }
+      case 'reveal':
+        act('reveal');
+        break;
+      case 'copy-tv':
+        (navigator.clipboard ? navigator.clipboard.writeText(tvUrl()) : Promise.reject())
+          .then(() => toast('TV link copied!'))
+          .catch(() => toast(tvUrl()));
+        break;
       case 'home':
         resetToHome();
         break;
@@ -986,6 +1210,10 @@
       A.code = room;
       const hs = LS.get('aa-host-' + room);
       if (hs && hs.game) return resumeHost(hs);
+      if (new URLSearchParams(location.search).get('tv')) {
+        A.display = true;
+        return startClient();
+      }
       const tok = LS.get('aa-token-' + room);
       if (tok && tok.name) {
         A.name = tok.name;

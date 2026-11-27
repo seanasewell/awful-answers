@@ -66,7 +66,7 @@
     return { white, black };
   }
 
-  const DEFAULT_SETTINGS = { pointsToWin: 7, handSize: 10, reboot: true };
+  const DEFAULT_SETTINGS = { pointsToWin: 7, handSize: 10, reboot: true, revealOneByOne: true };
 
   class Game {
     constructor(deck) {
@@ -80,6 +80,8 @@
         black: null,
         submissions: {},
         judgeOrder: [],
+        revealed: 0,
+        hostIsDisplay: false,
         result: null,
         winnerId: null,
         settings: Object.assign({}, DEFAULT_SETTINGS),
@@ -101,6 +103,8 @@
       const g = new Game({ white: [], black: [] });
       g.deck = data.deck;
       g.s = data.s;
+      g.s.settings = Object.assign({}, DEFAULT_SETTINGS, g.s.settings);
+      if (g.s.revealed == null) g.s.revealed = g.s.judgeOrder.length;
       return g;
     }
 
@@ -118,8 +122,17 @@
     player(id) {
       return this.s.players.find((p) => p.id === id) || null;
     }
+    // A TV/laptop screen can host without being a player. Then the first player
+    // in the list also gets host controls on their phone.
+    setDisplayHost() {
+      this.s.hostId = 'display';
+      this.s.hostIsDisplay = true;
+    }
+    adminId() {
+      return this.s.hostIsDisplay && this.s.players[0] ? this.s.players[0].id : null;
+    }
     isHost(id) {
-      return id && id === this.s.hostId;
+      return !!id && (id === this.s.hostId || id === this.adminId());
     }
     _drawWhite() {
       if (!this.s.whiteDeck.length) {
@@ -217,6 +230,8 @@
       if (this.s.submissions[id]) {
         this.s.whiteDiscard.push(...this.s.submissions[id]);
         delete this.s.submissions[id];
+        const slot = this.s.judgeOrder.indexOf(id);
+        if (slot >= 0 && slot < this.s.revealed) this.s.revealed--;
         this.s.judgeOrder = this.s.judgeOrder.filter((x) => x !== id);
       }
       this.s.players.splice(idx, 1);
@@ -249,6 +264,7 @@
         if (n >= 1 && n <= 99) st.pointsToWin = n;
       }
       if (patch.reboot != null) st.reboot = !!patch.reboot;
+      if (patch.revealOneByOne != null) st.revealOneByOne = !!patch.revealOneByOne;
       this._bump();
       return { ok: true };
     }
@@ -389,8 +405,9 @@
 
     _toJudging() {
       this.s.judgeOrder = shuffle(Object.keys(this.s.submissions));
+      this.s.revealed = this.s.settings.revealOneByOne ? 0 : this.s.judgeOrder.length;
       this.s.phase = 'judging';
-      this._bump('All answers are in — the Card Czar is choosing');
+      this._bump(this.s.revealed ? 'All answers are in — the Card Czar is choosing' : 'All answers are in — time to reveal them');
     }
 
     // Host override: stop waiting on slow/asleep players.
@@ -402,12 +419,27 @@
       return { ok: true };
     }
 
+    // Czar judges. If the czar's phone is offline, the host (or TV host) can step in.
+    canJudge(byId) {
+      if (byId === this.s.czarId) return true;
+      const czar = this.player(this.s.czarId);
+      return !!(czar && !czar.connected && this.isHost(byId));
+    }
+
+    revealNext(byId) {
+      if (this.s.phase !== 'judging') return { ok: false, error: 'Not judging right now.' };
+      if (!this.canJudge(byId)) return { ok: false, error: 'Only the Card Czar reveals answers.' };
+      if (this.s.revealed >= this.s.judgeOrder.length) return { ok: false, error: 'All answers are already showing.' };
+      this.s.revealed++;
+      this._bump();
+      return { ok: true };
+    }
+
     pick(byId, slot) {
       if (this.s.phase !== 'judging') return { ok: false, error: 'Not judging right now.' };
-      const czar = this.player(this.s.czarId);
-      const czarAway = czar && !czar.connected;
-      if (byId !== this.s.czarId && !(czarAway && this.isHost(byId)))
-        return { ok: false, error: 'Only the Card Czar picks the winner.' };
+      if (!this.canJudge(byId)) return { ok: false, error: 'Only the Card Czar picks the winner.' };
+      if (this.s.revealed < this.s.judgeOrder.length)
+        return { ok: false, error: 'Reveal every answer before picking.' };
       const winnerId = this.s.judgeOrder[slot];
       const w = this.player(winnerId);
       if (!w) return { ok: false, error: 'Invalid pick.' };
@@ -531,11 +563,16 @@
           connected: p.connected,
           submitted: !!s.submissions[p.id],
           isCzar: p.id === s.czarId,
-          isHost: p.id === s.hostId,
+          isHost: this.isHost(p.id),
         })),
         submittedCount: Object.keys(s.submissions).length,
         eligibleCount: this._eligible().length,
-        answers: s.phase === 'judging' ? s.judgeOrder.map((pid) => whiteText(s.submissions[pid])) : null,
+        answers:
+          s.phase === 'judging'
+            ? s.judgeOrder.map((pid, i) => (i < s.revealed ? whiteText(s.submissions[pid]) : null))
+            : null,
+        revealed: s.phase === 'judging' ? s.revealed : 0,
+        hostIsDisplay: !!s.hostIsDisplay,
         result,
         winner: s.phase === 'gameover' && s.winnerId ? (this.player(s.winnerId) || {}).name : null,
         me: me
@@ -547,7 +584,8 @@
               played: s.submissions[me.id] ? whiteText(s.submissions[me.id]) : null,
               playedIds: s.submissions[me.id] || null,
               isCzar: me.id === s.czarId,
-              isHost: me.id === s.hostId,
+              isHost: this.isHost(me.id),
+              canJudge: this.canJudge(me.id),
             }
           : null,
       };

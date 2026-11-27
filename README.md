@@ -35,13 +35,31 @@ A Cards Against Humanity–style party game you can play on your phones from a G
 
 Latecomers can join any time with the same link or the QR code in the ☰ menu. They're dealt 10 cards and join the Card Czar rotation.
 
+## Playing with a TV
+
+You can show the game on a TV while everyone plays on their phones.
+
+1. On a **laptop** (or a smart TV's web browser), open the game link and tap **📺 Start a game on this screen as the TV**.
+2. Put that screen on the TV:
+   - **Chromecast / Google TV:** in Chrome, click **⋮ → Cast…**, pick your TV, and under **Sources** choose **Cast tab**.
+   - **Apple TV:** on a Mac, use **Screen Mirroring** in Control Center.
+   - **Any TV:** plug the laptop in with an HDMI cable.
+   - Press **F11** (or **Ctrl+Cmd+F** on a Mac) for full screen.
+3. Everyone scans the QR code on the TV to join on their phone.
+
+The TV shows the big QR code, the black card, who has played, the answers and the scoreboard. When the laptop is running the game, nobody's hand is on it, and the first player to join gets host controls on their phone. You can also start, skip and go to the next round from the laptop.
+
+**One answer at a time:** once everyone has played, the Card Czar taps **Reveal** on their phone. Each answer flips over on the TV and is shown inside the black card, so the Czar can read it out. After the last one, the Czar picks a winner. The host can turn this off in the lobby settings.
+
+**Already playing on phones?** Open the ☰ menu, copy the **Put it on a TV** link, and open it on the laptop or TV. It joins as a viewer and isn't counted as a player.
+
 ## Rules (standard)
 
 - Everyone holds 10 white cards.
 - Each round, one player is the **Card Czar**. The Czar reads the black card out loud and doesn't play.
 - Everyone else plays the number of white cards the black card asks for. **Pick 2** cards are played in order.
 - **Draw 2, Pick 3** cards: everyone (except the Czar) draws 2 extra cards before playing.
-- Once everyone has played, the Czar sees the answers anonymously, reads them out, and picks a favorite. That player gets 1 point.
+- Once everyone has played, the Czar reveals the answers one at a time (no names), reads each out, and picks a favorite. That player gets 1 point.
 - Hands refill to 10 and the Czar role passes to the next player.
 - The first player to reach the target score (7 by default) wins.
 

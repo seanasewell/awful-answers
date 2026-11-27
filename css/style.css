@@ -207,9 +207,70 @@ button.answer { cursor: pointer; }
 
 /* ---------- toast ---------- */
 .toast {
-  position: fixed; left: 50%; bottom: calc(5.5rem + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none; z-index: 60;
+  position: fixed; left: 50%; top: calc(.5rem + env(safe-area-inset-top)); transform: translate(-50%, -20px); opacity: 0; pointer-events: none; z-index: 60;
   background: #fff; color: #000; font-weight: 700; padding: .7rem 1.1rem; border-radius: 999px; transition: .25s;
   max-width: 90vw; text-align: center; box-shadow: 0 6px 24px rgba(0,0,0,.5); font-size: .9rem;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { background: var(--bad); color: #fff; }
+
+/* ---------- phone: face-down answers ---------- */
+.answer.down { background: #000; color: #555; border: 2px dashed #333; align-items: center; justify-content: center; font-size: 1.5rem; }
+.answer.fresh { border-color: var(--good); animation: flip .35s ease-out; }
+@keyframes flip { from { transform: rotateY(90deg); } }
+
+/* ---------- TV / big screen ---------- */
+.tv { display: grid; grid-template-columns: 1fr minmax(260px, 24vw); gap: 2vw; padding: 2vw; min-height: 100vh; }
+.tv-main { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1.6vw; }
+#tvmain { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1.6vw; }
+#tvctl { width: 100%; }
+.tv-side { background: var(--panel); border-radius: var(--r); padding: 1.5vw; font-size: clamp(14px, 1.3vw, 30px); align-self: start; position: sticky; top: 2vw; }
+.tv-side h2 { font-size: 1.6em; }
+.tv-side .scores li { padding: .6em .2em; }
+.tv-side .scores li .pts { font-size: 1.6em; }
+.tv-side .scores li .st { font-size: .7em; }
+.tv-status { font-size: clamp(18px, 2.2vw, 48px); text-align: center; line-height: 1.3; }
+.tv-status.win { font-size: clamp(22px, 2.8vw, 60px); }
+.tv-card .card.black { width: min(58vw, 1100px); max-width: none; min-height: 22vw; padding: 2.4vw 2.4vw 4.5vw; border-radius: 1.6vw; }
+.tv-card .card.black .txt { font-size: clamp(26px, 3.4vw, 80px); line-height: 1.2; }
+.tv-card .card.black .foot { left: 2.4vw; right: 2.4vw; bottom: 1.6vw; }
+.tv-card .card.black .mark { font-size: clamp(10px, .9vw, 20px); }
+.tv-card .card.black .pick { font-size: clamp(12px, 1.1vw, 24px); }
+.tv-card .blank { border-bottom-width: .35vw; }
+.tv-answers { display: flex; flex-wrap: wrap; gap: 1vw; justify-content: center; width: 100%; }
+.tv-ans { background: #fff; color: #000; border-radius: 12px; padding: 1vw 1.3vw; font-weight: 700; font-size: clamp(14px, 1.4vw, 32px); max-width: 24vw; opacity: .6; }
+.tv-ans.cur { opacity: 1; outline: .3vw solid var(--good); animation: flip .4s ease-out; }
+.tv-ans.down { background: #000; color: #555; border: 2px dashed #3a3a3a; min-width: 7vw; min-height: 5vw; display: grid; place-items: center; font-size: 2vw; opacity: 1; }
+.tv-players { display: flex; flex-wrap: wrap; gap: .8vw; justify-content: center; }
+.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: .5vw 1.2vw; font-size: clamp(14px, 1.5vw, 34px); font-weight: 700; }
+.chip.done { background: #fff; color: #000; }
+.chip.off { opacity: .4; }
+.tv-progress { font-size: clamp(14px, 1.6vw, 36px); color: var(--muted); }
+.tv-progress b { color: var(--text); }
+.tv-lobby { width: 100%; text-align: center; }
+.tv-lobby h2 { font-size: clamp(16px, 1.8vw, 40px); margin-top: 1vw; }
+.tv-title { font-size: clamp(34px, 4.5vw, 100px); font-weight: 800; letter-spacing: -.02em; }
+.tv-title span { display: block; font-size: .3em; color: var(--muted); font-weight: 400; letter-spacing: 0; }
+.tv-invite { display: flex; gap: 3vw; align-items: center; justify-content: center; margin: 2vw 0; text-align: left; }
+.tv-invite .qr { width: 17vw; min-width: 160px; background: #fff; padding: .6vw; border-radius: 12px; line-height: 0; flex: none; }
+.tv-invite .qr svg, .tv-join .qr svg { width: 100%; height: auto; }
+.tv-invite .fine { font-size: clamp(13px, 1.2vw, 28px); }
+.tv-big { font-size: clamp(22px, 2.6vw, 60px); font-weight: 800; margin: 0 0 .5vw; }
+.tv-url { color: var(--text); }
+.tv-roomline { font-size: clamp(16px, 1.6vw, 36px); color: var(--muted); }
+.tv-code { font-size: clamp(26px, 3.4vw, 80px); letter-spacing: .15em; color: var(--text); }
+.tv-join { display: flex; gap: 1vw; align-items: center; margin-top: 1.5vw; border-top: 1px solid var(--line); padding-top: 1.5vw; }
+.tv-join .qr { width: 7vw; min-width: 80px; background: #fff; padding: .3vw; border-radius: 8px; line-height: 0; flex: none; }
+.tv-join .tv-code { font-size: 2em; }
+.tv-results { width: min(58vw, 1100px); font-size: clamp(14px, 1.4vw, 32px); }
+.tv-wait { font-size: clamp(14px, 1.6vw, 36px); color: var(--muted); text-align: center; }
+.tv-controls { display: flex; gap: 1rem; justify-content: center; align-items: center; margin-top: 1vw; flex-wrap: wrap; }
+.tv-controls .btn.primary { font-size: clamp(16px, 1.4vw, 28px); padding: .9em 2.2em; }
+#tvctl .panel { max-width: 680px; margin: 1.5vw auto 0; text-align: left; }
+.tv-winner { font-size: clamp(34px, 4.5vw, 100px); }
+.tv-menu { margin-top: 1.5vw; }
+@media (max-width: 800px) {
+  .tv { grid-template-columns: 1fr; }
+  .tv-card .card.black, .tv-results { width: 100%; }
+  .tv-invite { flex-direction: column; text-align: center; }
+}
