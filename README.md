@@ -1,0 +1,78 @@
+# Awful Answers
+
+A Cards Against Humanity–style party game you can play on your phones from a GitHub Pages link. One person hosts, everyone else joins with a link or QR code, and the game keeps score for you.
+
+- No server or account needed. The host's browser runs the game, and players connect to it directly (WebRTC via [PeerJS](https://peerjs.com)).
+- There's no player limit. People can join before the game starts or partway through.
+- Scores live on a scoreboard everyone can see. First to 7 points wins by default, and the host can change that.
+- If someone's phone sleeps or they refresh, they reconnect automatically with their hand and points.
+- If the host refreshes, the game is restored from their browser.
+- The deck has 466 white cards and 141 black cards, and the host can add custom cards in the lobby.
+
+---
+
+## Put it on GitHub Pages (about 2 minutes)
+
+1. Create a new **public** repository on GitHub (for example `awful-answers`).
+2. Upload everything in this folder to the repo's root: `index.html`, `css/`, `js/`, `README.md` and `.nojekyll`.
+   - On the GitHub site, use **Add file → Upload files** and drag the folder contents in.
+   - Or, from a terminal:
+     ```bash
+     git init && git add . && git commit -m "Awful Answers"
+     git branch -M main
+     git remote add origin https://github.com/YOUR-NAME/awful-answers.git
+     git push -u origin main
+     ```
+3. In the repo, go to **Settings → Pages**. Under **Build and deployment**, choose **Deploy from a branch**, then branch **main**, folder **/ (root)**, then **Save**.
+4. After a minute or so your game is live at `https://YOUR-NAME.github.io/awful-answers/`.
+
+## How to play
+
+1. **Host:** open the link, enter your name, and tap **Start a new game**. You'll get a room code, a QR code and a share link.
+2. **Everyone else:** scan the QR code or open the link, enter a name, and tap **Join**.
+3. When at least 3 people are in, the host taps **Start game**.
+4. **The host must keep the game open in their browser.** That screen is the game server. A laptop or tablet that stays plugged in works best. The app asks phones not to sleep, but if the host's screen locks the game pauses until it's back.
+
+Latecomers can join any time with the same link or the QR code in the ☰ menu. They're dealt 10 cards and join the Card Czar rotation.
+
+## Rules (standard)
+
+- Everyone holds 10 white cards.
+- Each round, one player is the **Card Czar**. The Czar reads the black card out loud and doesn't play.
+- Everyone else plays the number of white cards the black card asks for. **Pick 2** cards are played in order.
+- **Draw 2, Pick 3** cards: everyone (except the Czar) draws 2 extra cards before playing.
+- Once everyone has played, the Czar sees the answers anonymously, reads them out, and picks a favorite. That player gets 1 point.
+- Hands refill to 10 and the Czar role passes to the next player.
+- The first player to reach the target score (7 by default) wins.
+
+**House rule (official, optional, on by default):** *Rebooting the Universe.* Trade in 1 point to throw away your whole hand and draw a new one.
+
+**Host controls:**
+- **Stop waiting — judge now** if someone has wandered off.
+- **Skip round** if the Czar is asleep. Played cards go back to their owners.
+- **Remove a player** with the × next to their name.
+- **End game** to finish early. The leader wins.
+- If the Czar goes offline during judging, the host can pick for them.
+- Before anyone plays, the Czar can swap a black card they don't like.
+
+## Adding cards
+
+- **For one game:** in the lobby, the host opens **Add your own cards**. Enter one card per line, and use `_` for blanks on black cards.
+- **Permanently:** edit `js/cards.js`. White cards are plain strings. Black cards use `_` for each blank, and the number of blanks decides how many cards people play. To force a pick count, write `{ text: "Make a haiku.", pick: 3 }`.
+
+The official Cards Against Humanity card text is released under a Creative Commons BY-NC-SA 2.0 license (non-commercial, with attribution). If you paste it in, keep the repo non-commercial and credit them.
+
+## Renaming the game
+
+Change `GAME_NAME` at the top of `js/app.js` and the `<title>` in `index.html`.
+
+## Good to know
+
+- **Connectivity:** people on the same Wi-Fi almost always connect fine. Players on cellular data usually work too. On some very strict networks (some corporate Wi-Fi, a few mobile carriers) a direct connection can't be made, and that player will see "Reconnecting…". Moving to the shared Wi-Fi fixes it.
+- Matchmaking uses PeerJS's free public server. To use your own, run [peerjs-server](https://github.com/peers/peerjs-server) and add `?peerserver=yourhost:port` to the link.
+- **Testing on one computer:** run `python3 -m http.server 8080` in this folder, then open `http://localhost:8080/?transport=local` in several tabs. That mode connects tabs inside one browser without any network, and each tab is its own player.
+- Game rules are tested in `tests/engine.test.js`. Run it with `node tests/engine.test.js`.
+
+## Credits
+
+Inspired by Cards Against Humanity, which isn't affiliated with this project. Uses [PeerJS](https://github.com/peers/peerjs) (MIT) and [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT).

@@ -1,0 +1,62 @@
+const assert=require('assert');
+global.window={}; require(__dirname+'/../js/cards.js');
+const {Game}=require(__dirname+'/../js/engine.js');
+function cardsIn(g){ // conservation: every white card is exactly in one place
+  const s=g.s; const all=[...s.whiteDeck,...s.whiteDiscard]; for(const p of s.players) all.push(...p.hand); for(const k in s.submissions) if(s.phase==='playing'||s.phase==='judging') all.push(...s.submissions[k]);
+  return all; }
+function check(g){ const all=cardsIn(g); assert.strictEqual(new Set(all).size, all.length, 'duplicate card'); }
+let games=0, rounds=0;
+for(let trial=0;trial<200;trial++){
+  const g=new Game(window.DECK);
+  const host=g.join('Host').player.id;
+  const ids=[host]; for(let i=0;i<2+trial%6;i++) ids.push(g.join('P'+i).player.id);
+  assert.strictEqual(g.join('p0').ok,false); // dup name
+  assert.ok(g.start(host).ok);
+  for(const p of g.s.players) assert.ok(p.hand.length>=10);
+  let guard=0;
+  while(g.s.phase!=='gameover' && guard++<500){
+    check(g);
+    if(g.s.phase==='playing'){
+      const b=g.blackCard();
+      for(const p of g.s.players){ if(p.id===g.s.czarId) { assert.strictEqual(p.hand.length,10); continue; }
+        assert.strictEqual(p.hand.length,10+b.draw,'hand size w/ draw');
+        if(!g.s.submissions[p.id]) { const r=g.submit(p.id,p.hand.slice(0,b.pick)); assert.ok(r.ok,r.error); } }
+      // random late join
+      if(Math.random()<0.05){ const r=g.join('Late'+guard); if(r.ok) assert.strictEqual(r.player.hand.length,10); }
+    } else if(g.s.phase==='judging'){
+      assert.strictEqual(g.pick('nobody',0).ok,false);
+      const r=g.pick(g.s.czarId,Math.floor(Math.random()*g.s.judgeOrder.length)); assert.ok(r.ok,r.error); rounds++;
+    } else if(g.s.phase==='reveal'){
+      const prev=g.s.czarId; assert.ok(g.nextRound(prev).ok); assert.notStrictEqual(g.s.czarId,prev);
+      // random kick
+      if(Math.random()<0.05 && g.s.players.length>3){ const v=g.s.players[g.s.players.length-1]; assert.ok(g.remove(host,v.id).ok); }
+      // random reboot
+      const rich=g.s.players.find(p=>p.score>0&&p.id!==g.s.czarId&&!g.s.submissions[p.id]); if(rich&&Math.random()<0.1){ const sc=rich.score; assert.ok(g.reboot(rich.id).ok); assert.strictEqual(rich.score,sc-1);}
+    }
+  }
+  assert.strictEqual(g.s.phase,'gameover'); games++;
+  const w=g.player(g.s.winnerId); assert.strictEqual(w.score,7);
+  // replay
+  assert.ok(g.start(host).ok); assert.ok(g.s.players.every(p=>p.score===0));
+  // persistence roundtrip
+  const g2=Game.fromJSON(JSON.parse(JSON.stringify(g.toJSON()))); assert.strictEqual(g2.view(host).phase,'playing');
+}
+// czar leaves mid-round
+{ const g=new Game(window.DECK); const h=g.join('H').player.id; g.join('A'); g.join('B'); g.join('C'); g.start(h);
+  const nonCz=g.s.players.filter(p=>p.id!==g.s.czarId); const b=g.blackCard(); g.submit(nonCz[0].id,nonCz[0].hand.slice(0,b.pick));
+  const handBefore=nonCz[0].hand.length;
+  let cz=g.s.czarId; if(cz===h){ g.skipRound(h); cz=g.s.czarId; }
+  else { assert.ok(g.remove(h,cz).ok); assert.notStrictEqual(g.s.czarId,cz); assert.strictEqual(g.s.phase,'playing'); assert.strictEqual(Object.keys(g.s.submissions).length,0); }
+  check(g); }
+// all-in auto judging + force judging + retract + redraw
+{ const g=new Game(window.DECK); const h=g.join('H').player.id; g.join('A'); g.join('B'); g.join('C'); g.start(h);
+  const czar=g.s.czarId; assert.ok(g.redrawBlack(czar).ok);
+  const others=g.s.players.filter(p=>p.id!==czar); const b=g.blackCard();
+  g.submit(others[0].id,others[0].hand.slice(0,b.pick)); assert.ok(g.retract(others[0].id).ok); g.submit(others[0].id,others[0].hand.slice(0,b.pick));
+  assert.strictEqual(g.s.phase,'playing'); assert.ok(g.forceJudging(h).ok); assert.strictEqual(g.s.phase,'judging'); assert.strictEqual(g.s.judgeOrder.length,1);
+  const v=g.view(others[1].id); assert.strictEqual(v.answers.length,1); assert.ok(!JSON.stringify(v.answers).includes(others[1].id));
+  // view must not leak other hands
+  const vv=JSON.stringify(g.view(others[1].id)); assert.ok(!vv.includes(others[2].token)); }
+// min players
+{ const g=new Game(window.DECK); const h=g.join('H').player.id; g.join('A'); assert.strictEqual(g.start(h).ok,false); }
+console.log('OK games',games,'rounds',rounds);
