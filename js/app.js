@@ -110,6 +110,14 @@
     if (display) {
       A.game.setDisplayHost();
       A.hostPid = null;
+      // The person starting the game gets a seat right away. They claim it by
+      // scanning the QR code on their phone and entering the same name.
+      if (name) {
+        A.name = name;
+        LS.set('aa-name', name);
+        const r = A.game.join(name);
+        if (r.ok) A.game.setConnected(r.player.id, false);
+      }
     } else {
       A.name = name;
       LS.set('aa-name', name);
@@ -720,14 +728,9 @@
 
   function homeHTML() {
     return `<div class="welcome"><div class="langrow">${langPicker()}</div>${logoHTML()}
-      <button class="btn primary wide" data-a="create-tv">${t('Start a new game')}</button>
-      <p class="fine center">${t('Opens the game on this screen. Plug it into your TV or cast it — everyone else joins on their phone.')}</p>
-      <div class="or">${t('or join a game')}</div>
       <label class="lbl">${t('Your name')}</label>
       <input id="name" class="inp" maxlength="20" autocomplete="nickname" placeholder="${t('e.g. Sam')}" value="${esc(A.name)}">
-      <div class="row"><input id="code" class="inp code" maxlength="6" placeholder="${t('CODE')}" autocapitalize="characters"><button class="btn" data-a="join-code">${t(
-        'Join'
-      )}</button></div>
+      <button class="btn primary wide" data-a="create-tv">${t('Start a new game')}</button>
     </div>`;
   }
 
@@ -1067,7 +1070,7 @@
       .sort((a, b) => b.p.score - a.p.score || a.i - b.i)
       .map(({ p }) => {
         let st = '';
-        if (!p.connected) st = `<span class="st off">${t('offline')}</span>`;
+        if (!p.connected) st = v.phase === 'lobby' ? `<span class="st">${t('not joined yet')}</span>` : `<span class="st off">${t('offline')}</span>`;
         else if (v.phase === 'playing')
           st = p.isCzar ? '' : p.sittingOut ? `<span class="st">${t('sitting out')}</span>` : p.submitted ? `<span class="st ok">${t('played')}</span>` : `<span class="st">${t('thinking…')}</span>`;
         const tags =
@@ -1144,6 +1147,11 @@
           <p class="tv-roomline">${t('Room code')} <b class="tv-code">${esc(A.code)}</b></p></div></div>
         <h2>${t('Players ({n})', { n: v.players.length })}</h2>
         <div class="tv-players">${chips || `<span class="fine">${t('Nobody here yet…')}</span>`}</div>
+        ${
+          v.players[0] && !v.players[0].connected && !v.players[0].bot
+            ? `<p class="tv-claim">&#128241; ${t('{name}, scan the code with your phone and enter your name to grab your seat.', { name: `<b>${esc(v.players[0].name)}</b>` })}</p>`
+            : ''
+        }
         ${A.mode === 'host' ? '' : `<p class="tv-wait">${t('Waiting for the host to start the game…')}</p>`}
       </div>`;
     }
@@ -1263,9 +1271,11 @@
         if (n) createHost(n);
         break;
       }
-      case 'create-tv':
-        createHost(null, true);
+      case 'create-tv': {
+        const n = readName();
+        if (n) createHost(n, true);
         break;
+      }
       case 'join-code': {
         const n = readName();
         const code = ($('#code').value || '').toUpperCase().replace(/[^A-Z]/g, '');
@@ -1461,7 +1471,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     if (e.target.id === 'name') {
-      const btn = $('[data-a="join"]') || $('[data-a="join-code"]');
+      const btn = $('[data-a="join"]') || $('[data-a="create-tv"]');
       if (btn) btn.click();
     } else if (e.target.id === 'code') $('[data-a="join-code"]').click();
   });

@@ -261,6 +261,8 @@
       '{name} traded a point to reboot the universe': '{name} cambió un punto para reiniciar el universo',
       'Only the host can end the game.': 'Solo el anfitrión puede terminar el juego.',
       'Unknown action.': 'Acción desconocida.',
+      "not joined yet": "aún no se une",
+      "{name}, scan the code with your phone and enter your name to grab your seat.": "{name}, escanea el código con tu celular y escribe tu nombre para tomar tu lugar.",
       "{n} of {L} pts": "{n} de {L} pts",
       "The Card Czar reveals the answers one at a time, then ranks them: 🥇 1st gets 3 points, 🥈 2nd gets 2, 🥉 3rd gets 1. With only two answers it’s 2 and 1.": "El Zar revela las respuestas una por una y luego las ordena: 🥇 el 1er lugar gana 3 puntos, 🥈 el 2º gana 2 y 🥉 el 3º gana 1. Con solo dos respuestas, son 2 y 1.",
       "First to {n} points wins. That target is set for the size of your group.": "Gana el primero en llegar a {n} puntos. Esa meta se ajusta al tamaño de tu grupo.",
