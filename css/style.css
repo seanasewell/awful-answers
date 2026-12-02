@@ -340,3 +340,6 @@ button.result { width: 100%; text-align: left; font: inherit; color: inherit; bo
 .card.white.swapping .ord { background: #ffd24a; }
 .card.black.big .foot .mark { font-size: .85rem; opacity: .85; letter-spacing: 0; }
 .tv-claim { font-size: clamp(14px, 1.5vw, 34px); color: #ffe27a; margin-top: 1vw; }
+/* Language picker sits in the top-right corner of the screen on the start and join pages */
+.welcome .langrow { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: 16px; z-index: 30; }
+.welcome { padding-top: 3.5rem; }
