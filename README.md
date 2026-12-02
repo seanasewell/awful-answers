@@ -85,14 +85,7 @@ Everything else is a fixed rule:
 - **Reveals:** the Judge always reveals answers one at a time.
 - **One answer per black card:** there are no Pick 2 / Pick 3 cards.
 - **Crowd vote:** 20 seconds after every round. The crowd favorite earns a ⭐ (ties all earn one) but no points. **Spend a ⭐ any round to swap your whole hand for 10 brand-new cards.** Tap "Use a star for a brand-new hand".
-- **Sound effects:** answers with certain words make a sound when revealed.
-  - Fart, burp, toilet, kiss, wolf-whistle (sexy/naked)
-  - Explosion, police siren, cash register, dog bark, bees
-  - Goose/clown honk, snore, boing, rimshot (jokes), sad trombone (death, crying)
 
-  If a TV screen is in the game, only the TV plays sounds. Otherwise the Judge's phone does. To add trigger words, edit the list at the top of `js/sounds.js`.
-
-**Sit out for a new hand:** any player can tap "Hate your hand? Sit out this round". They skip playing that round and get 10 brand-new cards.
 
 **Language:** the picker in the top-right corner of the TV screen, next to Menu, sets the language for the screen and the cards. If you switch during a game, the cards change when the next game starts. Players pick their own language on the join page. To add another language, translate the list in `js/i18n.js` and add a deck file like `js/cards_es.js`.
 

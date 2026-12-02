@@ -279,7 +279,6 @@
         return g.start(pid);
       case 'submit': return g.submit(pid, p.cards);
       case 'retract': return g.retract(pid);
-      case 'sitout': return g.sitOut(pid);
       case 'pick': return g.pick(pid, p.slots != null ? p.slots : p.slot);
       case 'reveal': return g.revealNext(pid);
       case 'vote': return g.castVote(pid, p.id);
@@ -540,34 +539,6 @@
     if (text) toast(text);
   }
 
-  // ---------------- sounds ----------------
-  // Who makes noise: with a TV in the room, only the TV. Otherwise the Judge's phone.
-  function soundsHere(v) {
-    const mode = (v.settings && v.settings.sounds) || 'auto';
-    if (mode === 'off') return false;
-    if (mode === 'all') return true;
-    if (v.hasTV) return A.display;
-    return !!(v.me && v.me.isCzar);
-  }
-
-  function playSoundsFor(prev, v) {
-    if (!prev || !soundsHere(v)) return;
-    // a new answer was just flipped over
-    if (v.phase === 'judging' && prev.phase === 'judging' && v.revealed > prev.revealed) {
-      const ans = v.answers[v.revealed - 1];
-      if (ans) Sounds.forText(ans.join(' '));
-    }
-    // answers all appeared at once (one-at-a-time reveal turned off)
-    if (v.phase === 'judging' && prev.phase === 'playing' && v.revealed > 0) Sounds.play('drumroll');
-    if (v.phase === 'reveal' && prev.phase === 'judging') {
-      Sounds.play('applause');
-      const w = v.result && v.result.entries.find((e) => e.winner);
-      if (w) setTimeout(() => Sounds.forText(w.cards.join(' ')), 900);
-    }
-    if (v.phase === 'reveal' && prev.vote && prev.vote.open && v.vote && !v.vote.open) Sounds.play('ding');
-    if (v.phase === 'gameover' && prev.phase !== 'gameover') Sounds.play('fanfare');
-  }
-
   // ---------------- shared ----------------
   function setView(v) {
     const prev = A.view;
@@ -595,7 +566,6 @@
       if (v.phase === 'judging' && v.me.isCzar) buzz([60, 80, 60]);
       if (v.phase === 'reveal' && v.vote && v.vote.open) buzz(40);
     }
-    playSoundsFor(prev, v);
     refresh();
   }
 
@@ -817,12 +787,6 @@
       <button class="btn small" data-a="sheet" data-s="menu" aria-label="${t('Menu')}">&#9776;</button>`;
   }
 
-  function soundHint() {
-    const v = A.view;
-    if (!v || !soundsHere(v) || !Sounds.locked()) return '';
-    return `<button class="btn small soundbtn" data-a="sound-on">&#128264; ${t('Tap to turn on sound effects')}</button>`;
-  }
-
   function bannerHTML() {
     let b = '';
     if (A.mode === 'host') {
@@ -832,8 +796,7 @@
     } else if (A.status === 'no-host')
       b = `<div class="banner warn">${t("Can't reach the host. Make sure the host's game screen is still open. Retrying…")}</div>`;
     else if (A.status !== 'online') b = `<div class="banner warn">${t('Reconnecting…')}</div>`;
-    const s = soundHint();
-    return b + (s ? `<div class="soundrow">${s}</div>` : '');
+    return b;
   }
 
   function stageHTML() {
@@ -1033,7 +996,6 @@
       html += `<div class="dock"><button class="btn primary wide" data-a="submit"${ready ? '' : ' disabled'}>${
         ready ? t('Play this card') : t('Select {n} more', { n: 1 })
       }</button></div>`;
-      html += `<p class="center"><button class="link" data-a="sitout">&#128260; ${t('Hate your hand? Sit out this round and get 10 new cards.')}</button></p>`;
       return html + bar;
     }
 
@@ -1280,7 +1242,7 @@
         ? ''
         : `<div class="tv-join"><div class="qr">${qrSVG(url)}</div><div><div class="fine">${t('Join any time')}</div><div class="tv-code">${esc(A.code)}</div></div></div>`;
     const menu = `<div class="tv-menurow"><button class="btn small ghost tv-menu" data-a="sheet" data-s="menu">&#9776; ${t('Menu')}</button>${langPicker()}</div>`;
-    return `${menu}<div class="tv-panel"><h2>${t('Scoreboard')}</h2>${targetLine(v)}${scoreListHTML(A.mode === 'host')}${join}${soundHint()}</div>`;
+    return `${menu}<div class="tv-panel"><h2>${t('Scoreboard')}</h2>${targetLine(v)}${scoreListHTML(A.mode === 'host')}${join}</div>`;
   }
 
   // ---------------- events ----------------
@@ -1297,7 +1259,6 @@
   }
 
   document.addEventListener('click', (e) => {
-    Sounds.unlock();
     const b = e.target.closest('[data-a]');
     if (!b || b.disabled) return;
     const a = b.dataset.a;
@@ -1368,11 +1329,6 @@
         changed();
         break;
       }
-      case 'sound-on':
-        Sounds.unlock();
-        Sounds.play('ding');
-        setTimeout(refresh, 100);
-        break;
       case 'card': {
         const id = Number(b.dataset.id);
         const pick = v.black.pick;
@@ -1389,12 +1345,6 @@
           act('submit', { cards: A.selected.slice() });
           A.selected = [];
           refresh();
-        }
-        break;
-      case 'sitout':
-        if (confirm(t("Sit out this round? You won't play a card this round, and your whole hand gets swapped for 10 new cards."))) {
-          A.selected = [];
-          act('sitout');
         }
         break;
       case 'answer': {

@@ -17,7 +17,6 @@
  *    which can be spent on a whole new hand.
  * House additions:
  *  - Points to win can scale with player count (7 for 3-4, 6 for 5-6, 5 for 7, 4 for 8+).
- *  - Sit out a round to swap your whole hand.
  *  - Crowd vote: after the czar picks, everyone gets a few seconds to vote for their favorite.
  *  - Vulgarity levels 1-4, deck language, Pick 2/3 cards on/off, personalized name cards.
  *
@@ -70,7 +69,6 @@
     lang: 'en',
     multi: false, // Pick 2 / Pick 3 black cards are never used
     vote: VOTE_SECONDS, // crowd vote seconds
-    sounds: 'auto', // auto | all | off  (used by the app)
   };
 
   // Points needed to win, by player count (lower with more players, so games take about as long).
@@ -554,25 +552,6 @@
       pl.hand.push(...sub);
       delete this.s.submissions[byId];
       this._bump();
-      return { ok: true };
-    }
-
-    // Sit out this round: throw away your whole hand and get 10 new cards.
-    sitOut(byId) {
-      const pl = this.player(byId);
-      if (!pl) return fail('Unknown player.');
-      if (this.s.phase !== 'playing') return fail('You can only do that while cards are being played.');
-      if (byId === this.s.czarId) return fail("The Judge doesn't play this round.");
-      if (this.s.submissions[byId]) return fail('You already played this round.');
-      if (this.s.sittingOut[byId]) return fail("You're sitting out this round.");
-      this.s.sittingOut[byId] = true;
-      // Draw the new hand first, so none of the old cards can come straight back.
-      const old = pl.hand;
-      pl.hand = [];
-      this._dealTo(pl, this._targetHand(pl));
-      this.s.whiteDiscard.push(...old);
-      this._bump('{name} is sitting out this round for a new hand', { name: pl.name });
-      this._checkAllIn();
       return { ok: true };
     }
 

@@ -78,15 +78,6 @@ for (let trial = 0; trial < 160; trial++) {
   while (g.s.phase !== 'gameover' && guard++ < 400) {
     check(g);
     if (g.s.phase === 'playing') {
-      // someone sometimes sits out for a fresh hand
-      const sitter = g.s.players.find((p) => p.id !== g.s.czarId && !g.s.submissions[p.id]);
-      if (sitter && Math.random() < 0.08 && g._eligible().length > 1) {
-        const before = sitter.hand.slice();
-        assert.ok(g.sitOut(sitter.id).ok);
-        assert.strictEqual(sitter.hand.length, 10);
-        assert.ok(!sitter.hand.some((c) => before.includes(c)), 'new hand');
-        assert.strictEqual(g.submit(sitter.id, sitter.hand.slice(0, 1)).ok, false);
-      }
       if (g.s.phase === 'playing') playRound(g, { now });
       rounds++;
     } else if (g.s.phase === 'reveal') {
@@ -173,19 +164,6 @@ for (let trial = 0; trial < 160; trial++) {
   assert.strictEqual(fav.crowdWins, 1);
   assert.strictEqual(g.swapHand(fav.id).ok, false, 'no stars left');
   check(g);
-}
-
-// ---- sit out with everyone else in -> judging starts
-{
-  const g = new Game(DECKS);
-  const h = g.join('A').player.id;
-  g.join('B');
-  g.join('C');
-  g.start(h);
-  const others = g.s.players.filter((p) => p.id !== g.s.czarId);
-  g.submit(others[0].id, others[0].hand.slice(0, g.blackCard().pick));
-  assert.ok(g.sitOut(others[1].id).ok);
-  assert.strictEqual(g.s.phase, 'judging');
 }
 
 // ---- TV host, personalized cards, errors are message keys
