@@ -61,7 +61,7 @@ The TV shows the big QR code, the black card, who has played, the answers and th
 
 The host can change only three things:
 
-- **How dirty?**
+- **How bad?**
   - 👶 Family friendly
   - 😏 Cheeky
   - 🌶️ Spicy (the default)

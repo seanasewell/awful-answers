@@ -263,7 +263,7 @@
       'Unknown action.': 'Acción desconocida.',
       "Pick your emoji": "Elige tu emoji",
       "Copy link": "Copiar enlace",
-      "How crass?": "¿Qué tan vulgar?",
+      "How bad?": "¿Qué tan malo?",
       "The Judge reveals the answers one at a time, then picks the best ones:": "El Juez revela las respuestas una por una y luego elige las mejores:",
       "4+ players:": "4 o más jugadores:",
       "🥇 1st gets 3 points, 🥈 2nd gets 2, 🥉 3rd gets 1": "🥇 el 1er lugar gana 3 puntos, 🥈 el 2º gana 2, 🥉 el 3º gana 1",

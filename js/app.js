@@ -890,7 +890,7 @@
     const langs = v.langs.map((l) => [l.id, l.name]);
     return `<div class="panel">
         <h3>${t('Game settings')}</h3>
-        <label class="setting">${t('How crass?')} ${sel('level', levels, st.level)}</label>
+        <label class="setting">${t('How bad?')} ${sel('level', levels, st.level)}</label>
         <label class="setting">${t('Card language')} ${sel('lang', langs, st.lang)}</label>
         <label class="setting">${t("Players' names on cards")} ${sel('personal', [['off', t('Off')], ['some', t('A sprinkle')], ['lots', t('Lots')]], st.personal)}</label>
         <div class="rules">
