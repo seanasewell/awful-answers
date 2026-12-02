@@ -59,7 +59,7 @@ The TV shows the big QR code, the black card, who has played, the answers and th
 
 ## Settings (host, in the lobby)
 
-The host can change only three things:
+The host can change only two things:
 
 - **How bad?**
   - 👶 Family friendly
@@ -68,7 +68,6 @@ The host can change only three things:
   - 🔥 Filthy
 
   Each level includes all the milder cards too.
-- **Card language:** English or Español.
 - **Players' names on cards:** Off, A sprinkle or Lots.
 
 Everything else is a fixed rule:
@@ -95,7 +94,7 @@ Everything else is a fixed rule:
 
 **Sit out for a new hand:** any player can tap "Hate your hand? Sit out this round". They skip playing that round and get 10 brand-new cards.
 
-**Language:** each phone picks its own interface language (top of the home screen, or the ☰ menu). The host picks the card language. To add another language, translate the list in `js/i18n.js` and add a deck file like `js/cards_es.js`.
+**Language:** the picker in the top-right corner of the TV screen, next to Menu, sets the language for the screen and the cards. If you switch during a game, the cards change when the next game starts. Players pick their own language on the join page. To add another language, translate the list in `js/i18n.js` and add a deck file like `js/cards_es.js`.
 
 ## Personalized cards
 

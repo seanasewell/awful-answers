@@ -261,6 +261,7 @@
       '{name} traded a point to reboot the universe': '{name} cambió un punto para reiniciar el universo',
       'Only the host can end the game.': 'Solo el anfitrión puede terminar el juego.',
       'Unknown action.': 'Acción desconocida.',
+      "The cards switch to this language when the next game starts.": "Las cartas cambiarán a este idioma cuando empiece el siguiente juego.",
       "Pick your emoji": "Elige tu emoji",
       "Copy link": "Copiar enlace",
       "How bad?": "¿Qué tan malo?",

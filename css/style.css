@@ -372,3 +372,5 @@ button.result { width: 100%; text-align: left; font: inherit; color: inherit; bo
 /* ---------- TV lobby: players left-aligned ---------- */
 .tv-lobby h2 { text-align: left; }
 .tv-lobby .tv-players { justify-content: flex-start; }
+.tv-menurow { gap: .6rem; align-items: center; }
+.tv-menurow .langpick { margin: 0; }

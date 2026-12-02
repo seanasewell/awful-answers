@@ -264,7 +264,12 @@
   function dispatch(pid, a, p) {
     const g = A.game;
     switch (a) {
-      case 'start': return g.start(pid);
+      case 'start':
+        if (A.pendingLang && (g.s.phase === 'lobby' || g.s.phase === 'gameover')) {
+          g.updateSettings(pid, { lang: A.pendingLang });
+          A.pendingLang = null;
+        }
+        return g.start(pid);
       case 'submit': return g.submit(pid, p.cards);
       case 'retract': return g.retract(pid);
       case 'sitout': return g.sitOut(pid);
@@ -887,11 +892,9 @@
       [3, '&#127798;&#65039; ' + t('Spicy')],
       [4, '&#128293; ' + t('Filthy')],
     ];
-    const langs = v.langs.map((l) => [l.id, l.name]);
     return `<div class="panel">
         <h3>${t('Game settings')}</h3>
         <label class="setting">${t('How bad?')} ${sel('level', levels, st.level)}</label>
-        <label class="setting">${t('Card language')} ${sel('lang', langs, st.lang)}</label>
         <label class="setting">${t("Players' names on cards")} ${sel('personal', [['off', t('Off')], ['some', t('A sprinkle')], ['lots', t('Lots')]], st.personal)}</label>
         <div class="rules">
           <h3>${t('How it works')}</h3>
@@ -1162,7 +1165,6 @@
         <p class="fine">${t('Open this link on a laptop or smart TV (then cast or plug it into the TV). It shows the black card, answers and scores — no hand.')}</p>
         <div class="row"><input class="inp link" readonly value="${esc(tvUrl())}" onclick="this.select()"><button class="btn small" data-a="copy-tv">${t('Copy')}</button></div>`
         }
-        <h2>${t('Language')}</h2><div class="row">${langPicker()}</div>
         ${gameMenu ? `<h2>${t('Game')}</h2><div class="menu">${gameMenu}</div>` : ''}`;
     }
     return `<div class="sheet-bg" data-a="sheet-close"></div><div class="sheet"><button class="x sheet-x" data-a="sheet-close" aria-label="${t(
@@ -1274,7 +1276,7 @@
       v.phase === 'lobby'
         ? ''
         : `<div class="tv-join"><div class="qr">${qrSVG(url)}</div><div><div class="fine">${t('Join any time')}</div><div class="tv-code">${esc(A.code)}</div></div></div>`;
-    const menu = `<div class="tv-menurow"><button class="btn small ghost tv-menu" data-a="sheet" data-s="menu">&#9776; ${t('Menu')}</button></div>`;
+    const menu = `<div class="tv-menurow"><button class="btn small ghost tv-menu" data-a="sheet" data-s="menu">&#9776; ${t('Menu')}</button>${langPicker()}</div>`;
     return `${menu}<div class="tv-panel"><h2>${t('Scoreboard')}</h2>${targetLine(v)}${scoreListHTML(A.mode === 'host')}${join}${soundHint()}</div>`;
   }
 
@@ -1483,6 +1485,18 @@
     if (e.target.tagName === 'SELECT') requestAnimationFrame(autosizeSelects);
     if (e.target.matches('[data-uilang]')) {
       I18N.set(e.target.value);
+      // On the TV that runs the game, this also picks the card language.
+      if (A.mode === 'host' && A.display && A.game) {
+        const lang = window.DECKS[e.target.value] ? e.target.value : null;
+        const ph = A.game.s.phase;
+        if (lang && lang !== A.game.s.settings.lang) {
+          if (ph === 'lobby' || ph === 'gameover') act('settings', { lang });
+          else {
+            A.pendingLang = lang;
+            toast(t('The cards switch to this language when the next game starts.'));
+          }
+        }
+      }
       // Keep typed-in name when switching language on the home screen
       const n = $('#name');
       if (n) A.name = n.value;
