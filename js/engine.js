@@ -57,18 +57,21 @@
   // How often a freshly drawn card is a personalized one: [white, black]
   const PERSONAL_RATES = { off: [0, 0], some: [0.1, 0.2], lots: [0.25, 0.4] };
 
+  // Fixed rules (not settings): board length is automatic, special spaces always on,
+  // crowd vote lasts 15 seconds, answers are revealed one at a time, single-answer cards only.
+  const VOTE_SECONDS = 15;
+  const STAR_SWAP_MAX = 3; // a crowd-vote star lets you swap up to 3 cards
+
   const DEFAULT_SETTINGS = {
     boardLength: 'auto', // 'auto' or a number of spaces
     boardEvents: true, // special spaces on the board
     handSize: 10,
-    reboot: false,
     revealOneByOne: true,
     personal: 'some',
     level: 3, // 1 family, 2 cheeky, 3 spicy, 4 filthy
     lang: 'en',
-    multi: false, // Pick 2 / Pick 3 black cards
-    vote: 20, // crowd vote seconds, 0 = off
-    votePoint: false, // crowd favorite also earns a point
+    multi: false, // Pick 2 / Pick 3 black cards are never used
+    vote: VOTE_SECONDS, // crowd vote seconds
     sounds: 'auto', // auto | all | off  (used by the app)
   };
 
@@ -200,7 +203,8 @@
       const g = new Game(sources);
       g.deck = data.deck;
       g.s = data.s;
-      g.s.settings = Object.assign({}, DEFAULT_SETTINGS, g.s.settings);
+      const old = g.s.settings || {};
+      g.s.settings = Object.assign({}, DEFAULT_SETTINGS, { level: old.level || 3, lang: old.lang || 'en', personal: old.personal || 'some' });
       if (g.s.revealed == null) g.s.revealed = g.s.judgeOrder.length;
       g.s.personalUsed = g.s.personalUsed || [];
       g.s.sittingOut = g.s.sittingOut || {};
@@ -427,28 +431,13 @@
     }
 
     // ---------- settings / setup ----------
+    // Hosts can change: how dirty the cards are, the card language, and players' names on cards.
     updateSettings(byId, patch) {
       if (!this.isHost(byId)) return fail('Only the host can change settings.');
       const st = this.s.settings;
       const inLobby = this.s.phase === 'lobby' || this.s.phase === 'gameover';
       let rebuild = false;
-      if (patch.boardLength != null && inLobby) {
-        if (patch.boardLength === 'auto') st.boardLength = 'auto';
-        else {
-          const n = parseInt(patch.boardLength, 10);
-          if (n >= 5 && n <= 60) st.boardLength = n;
-        }
-      }
-      if (patch.boardEvents != null && inLobby) st.boardEvents = !!patch.boardEvents;
-      if (patch.reboot != null) st.reboot = !!patch.reboot;
-      if (patch.revealOneByOne != null) st.revealOneByOne = !!patch.revealOneByOne;
       if (patch.personal != null && PERSONAL_RATES[patch.personal]) st.personal = patch.personal;
-      if (patch.vote != null) {
-        const n = parseInt(patch.vote, 10);
-        if (n >= 0 && n <= 120) st.vote = n;
-      }
-      if (patch.votePoint != null) st.votePoint = !!patch.votePoint;
-      if (patch.sounds != null && ['auto', 'all', 'off'].includes(patch.sounds)) st.sounds = patch.sounds;
       // These change which cards are in the deck, so only between games.
       if (inLobby) {
         if (patch.level != null) {
@@ -456,53 +445,12 @@
           if (n >= 1 && n <= 4 && n !== st.level) (st.level = n), (rebuild = true);
         }
         if (patch.lang != null && this.src[patch.lang] && patch.lang !== st.lang) (st.lang = patch.lang), (rebuild = true);
-        if (patch.multi != null && !!patch.multi !== st.multi) (st.multi = !!patch.multi), (rebuild = true);
       }
+      // Test-only knobs (used by the automated tests, not shown to players)
+      if (patch._test) Object.assign(st, patch._test);
       if (rebuild) this._rebuild();
       this._bump();
       return { ok: true };
-    }
-
-    addCustomCards(byId, whiteList, blackList) {
-      if (!this.isHost(byId)) return fail('Only the host can add cards.');
-      const c = this.s.custom;
-      let w = 0;
-      let b = 0;
-      const haveW = new Set(this.deck.white.concat(c.white, c.pwhite).map((x) => x.toLowerCase()));
-      for (const raw of whiteList || []) {
-        const t = String(raw).trim();
-        if (!t || haveW.has(t.toLowerCase())) continue;
-        haveW.add(t.toLowerCase());
-        w++;
-        if (isTemplate(t)) {
-          c.pwhite.push(t);
-          this.deck.pwhite.push(t);
-          continue;
-        }
-        c.white.push(t);
-        this.deck.white.push(t);
-        const i = this.deck.white.length - 1;
-        this.s.whiteDeck.splice(Math.floor(Math.random() * (this.s.whiteDeck.length + 1)), 0, i);
-      }
-      const haveB = new Set(this.deck.black.map((x) => x.text.toLowerCase()).concat(c.black.map((x) => String(x).toLowerCase())));
-      for (const raw of blackList || []) {
-        const o = makeBlack(raw);
-        if (!o || haveB.has(o.text.toLowerCase())) continue;
-        haveB.add(o.text.toLowerCase());
-        b++;
-        if (isTemplate(o.text)) {
-          c.pblack.push(o.text);
-          this.deck.pblack.push(o);
-          continue;
-        }
-        c.black.push(o.text);
-        this.deck.black.push(o);
-        const i = this.deck.black.length - 1;
-        this.s.blackDeck.splice(Math.floor(Math.random() * (this.s.blackDeck.length + 1)), 0, i);
-      }
-      if (w || b) this._bump('Host added {w} white and {b} black custom cards', { w, b });
-      else this._bump();
-      return { ok: true, white: w, black: b };
     }
 
     // ---------- game flow ----------
@@ -514,6 +462,7 @@
       for (const p of this.s.players) {
         p.score = 0;
         p.stars = 0;
+        p.crowdWins = 0;
         p.pos = 0;
         p.won = [];
         p.hand = [];
@@ -856,25 +805,14 @@
       const max = Math.max(0, ...Object.values(counts));
       const winners = max > 0 ? Object.keys(counts).filter((k) => counts[k] === max) : [];
       this.s.result.crowd = { counts, winners: winners.map((id) => ({ id, name: (this.player(id) || { name: '?' }).name })), max };
-      let gameWinner = null;
-      this.s.result.crowdMoves = [];
+      // Crowd favorites earn a star. A star can be spent to swap up to 3 cards.
       for (const id of winners) {
         const pl = this.player(id);
         if (!pl) continue;
         pl.stars = (pl.stars || 0) + 1;
-        if (this.s.settings.votePoint) {
-          pl.score++;
-          if (!gameWinner) gameWinner = this._move(pl, 1, this.s.result.crowdMoves);
-        }
+        pl.crowdWins = (pl.crowdWins || 0) + 1;
       }
       v.nextAt = now + 8000;
-      if (gameWinner) {
-        this.s.winnerId = gameWinner.id;
-        this.s.phase = 'gameover';
-        this.s.vote = null;
-        this._bump('{name} reached the finish and wins the game!', { name: gameWinner.name });
-        return;
-      }
       if (winners.length) this._bump('Crowd favorite: {names}', { names: this.s.result.crowd.winners.map((x) => x.name).join(' & ') });
       else this._bump('Nobody voted this time');
     }
@@ -936,19 +874,26 @@
       return { ok: true };
     }
 
-    reboot(byId) {
-      if (!this.s.settings.reboot) return fail('Rebooting is turned off.');
+    // Spend a crowd-vote star to swap up to 3 cards in your hand.
+    swapCards(byId, cardIds) {
       const pl = this.player(byId);
       if (!pl) return fail('Unknown player.');
-      if (pl.pos < 1) return fail('You need at least 1 point to reboot.');
-      if (this.s.phase === 'judging') return fail('Wait until the czar has picked.');
-      if (this.s.phase === 'lobby' || this.s.phase === 'gameover') return fail('Game not running.');
-      pl.pos--;
-      pl.won.pop();
-      this.s.whiteDiscard.push(...pl.hand);
-      pl.hand = [];
-      this._dealTo(pl, this._targetHand(pl));
-      this._bump('{name} traded a point to reboot the universe', { name: pl.name });
+      if (this.s.phase !== 'playing' && this.s.phase !== 'reveal') return fail('You can swap cards while cards are being played or between rounds.');
+      if ((pl.stars || 0) < 1) return fail('You need a ⭐ to swap cards. Win a crowd vote to earn one.');
+      if (!Array.isArray(cardIds) || cardIds.length < 1 || cardIds.length > STAR_SWAP_MAX) return fail('Pick 1 to 3 cards to swap.');
+      if (new Set(cardIds).size !== cardIds.length) return fail('Duplicate card.');
+      for (const c of cardIds) if (!pl.hand.includes(c)) return fail("That card isn't in your hand.");
+      pl.stars--;
+      // Draw replacements first, so the old cards can't come straight back.
+      const fresh = [];
+      for (let i = 0; i < cardIds.length; i++) {
+        const c = this._drawWhite(pl.id);
+        if (c == null) break;
+        fresh.push(c);
+      }
+      pl.hand = pl.hand.map((c) => (cardIds.includes(c) && fresh.length ? fresh.shift() : c)).filter((c) => c != null);
+      this.s.whiteDiscard.push(...cardIds.filter((c) => !pl.hand.includes(c)));
+      this._bump('{name} used a ⭐ to swap {n} card(s)', { name: pl.name, n: cardIds.length });
       return { ok: true };
     }
 
@@ -1016,6 +961,7 @@
           score: p.score,
           pos: p.pos || 0,
           stars: p.stars || 0,
+          crowdWins: p.crowdWins || 0,
           bot: !!p.bot,
           connected: p.connected,
           submitted: !!s.submissions[p.id],

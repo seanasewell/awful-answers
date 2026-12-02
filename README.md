@@ -7,7 +7,7 @@ A Cards Against Humanity–style party game you can play on your phones from a G
 - There's a **game board**. The Czar awards 🥇🥈🥉 places, points move your piece, special spaces mess with everyone, and the first to reach the finish wins.
 - If someone's phone sleeps or they refresh, they reconnect automatically with their hand and points.
 - If the host refreshes, the game is restored from their browser.
-- **English deck:** 695 white and 231 black cards, plus name cards. **Spanish deck:** 157 white and 64 black cards. The host can add custom cards in the lobby.
+- **English deck:** 695 white and 216 black cards, plus name cards. **Spanish deck:** 157 white and 62 black cards. The host can add custom cards in the lobby.
 - Four vulgarity levels, from Family friendly to Filthy.
 - English and Spanish interface. Each phone can pick its own language.
 
@@ -74,6 +74,8 @@ People who join mid-game start level with whoever is in last place.
 
 ## Settings (host, in the lobby)
 
+The host can change only three things:
+
 - **How dirty?**
   - 👶 Family friendly
   - 😏 Cheeky
@@ -82,7 +84,11 @@ People who join mid-game start level with whoever is in last place.
 
   Each level includes all the milder cards too.
 - **Card language:** English or Español.
-- **Board length:** Auto (the default) or a fixed number of spaces. Auto sizes the board so a game runs about 12 rounds:
+- **Players' names on cards:** Off, A sprinkle or Lots.
+
+Everything else is a fixed rule:
+
+- **Board length:** set automatically for the number of players, so a game runs about 12 rounds.
   - 13 spaces for 3 players
   - 20 for 4
   - 18 for 5
@@ -90,18 +96,16 @@ People who join mid-game start level with whoever is in last place.
   - 14 for 7–8
   - 12 for 9–10
   - 11 for 11 or more
-- **Special spaces:** on by default. Turn them off for a plain race.
-- **Crowd vote:** after the Czar picks, everyone gets 15–45 seconds to vote for their favorite answer. Nobody can vote for their own. The crowd favorite gets a ⭐, and can also move 1 space if you turn that on. The next round starts automatically a few seconds after voting ends.
+- **Special spaces:** always on.
+- **Reveals:** the Czar always reveals answers one at a time.
+- **One answer per black card:** there are no Pick 2 / Pick 3 cards.
+- **Crowd vote:** 15 seconds after every round. The crowd favorite earns a ⭐ (ties all earn one). **A ⭐ can be spent to swap up to 3 cards in your hand.** Tap "Use a star" while cards are being played.
 - **Sound effects:** answers with certain words make a sound when revealed.
   - Fart, burp, toilet, kiss, wolf-whistle (sexy/naked)
   - Explosion, police siren, cash register, dog bark, bees
   - Goose/clown honk, snore, boing, rimshot (jokes), sad trombone (death, crying)
 
-  If a TV screen is in the game, only the TV plays sounds. Otherwise the Card Czar's phone does. You can also choose every phone, or off. To add words, edit the list at the top of `js/sounds.js`.
-- **Pick 2 / Pick 3 cards:** off by default, so every black card takes one answer.
-- **Players' names on cards:** see Personalized cards below.
-- **Reveal answers one at a time**
-- **Rebooting the Universe**
+  If a TV screen is in the game, only the TV plays sounds. Otherwise the Card Czar's phone does. To add trigger words, edit the list at the top of `js/sounds.js`.
 
 **Sit out for a new hand:** any player can tap "Hate your hand? Sit out this round". They skip playing that round and get 10 brand-new cards.
 
@@ -116,14 +120,13 @@ The host sets this in the lobby under **Players' names on cards**:
 - **A sprinkle** (the default): about 1 in 10 white cards and 1 in 5 black cards
 - **Lots**
 
-To write your own, use `{name}` in a custom card (or `{name2}` for a second, different player). You can add them in the lobby, or in the `personalWhite` / `personalBlack` lists in `js/cards.js`.
+To write your own, add them to the `personalWhite` / `personalBlack` lists in `js/cards.js`. Use `{name}` for a player's name, or `{name2}` for a second, different player.
 
 ## Rules (standard)
 
 - Everyone holds 10 white cards.
 - Each round, one player is the **Card Czar**. The Czar reads the black card out loud and doesn't play.
-- Everyone else plays the number of white cards the black card asks for. **Pick 2** cards are played in order.
-- **Draw 2, Pick 3** cards: everyone (except the Czar) draws 2 extra cards before playing.
+- Everyone else plays one white card.
 - Once everyone has played, the Czar reveals the answers one at a time (no names) and reads each one out.
 - The Czar ranks the answers, and each place moves that player's piece:
   - 🥇 1st place: 3 spaces
@@ -134,7 +137,6 @@ To write your own, use `{name}` in a custom card (or `{name2}` for a second, dif
 - Hands refill to 10 and the Czar role passes to the next player.
 - The first piece to reach 👑 Peak Horrible, the finish, wins.
 
-**House rule (official, optional, off by default):** *Rebooting the Universe.* Trade in 1 point to throw away your whole hand and draw a new one.
 
 **Host controls:**
 - **Stop waiting — judge now** if someone has wandered off.
@@ -146,8 +148,7 @@ To write your own, use `{name}` in a custom card (or `{name2}` for a second, dif
 
 ## Adding cards
 
-- **For one game:** in the lobby, the host opens **Add your own cards**. Enter one card per line, and use `_` for blanks on black cards.
-- **Permanently:** edit `js/cards.js` (English) or `js/cards_es.js` (Spanish). Cards are grouped by level (1 Family, 2 Cheeky, 3 Spicy, 4 Filthy). White cards are plain strings. Black cards use `_` for each blank, and the number of blanks decides how many cards people play. To force a pick count, write `{ text: "Make a haiku.", pick: 3 }`.
+- Edit `js/cards.js` (English) or `js/cards_es.js` (Spanish). Cards are grouped by level (1 Family, 2 Cheeky, 3 Spicy, 4 Filthy). White cards are plain strings. Black cards use a single `_` for the blank. Every card takes exactly one answer.
 
 The official Cards Against Humanity card text is released under a Creative Commons BY-NC-SA 2.0 license (non-commercial, with attribution). If you paste it in, keep the repo non-commercial and credit them.
 
@@ -164,7 +165,7 @@ Add `?dev=1` to the link, for example `https://seanasewell.github.io/awful-answe
 - **End vote timer:** skip the crowd-vote countdown.
 - **Move a piece:** pick any player and move them −1, +1, +3 or straight to the finish. Use it to test special spaces and the end screen.
 
-Bots live in the host's browser and count as real players, so the board length, name cards and scoring all react to them.
+Bots live in the host's browser and count as real players, so the board length, name cards, scoring and stars all react to them.
 
 ## Good to know
 

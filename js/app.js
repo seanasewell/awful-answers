@@ -33,6 +33,8 @@
     selected: [],
     judgeSel: null,
     rank: [], // Czar's 1st/2nd/3rd picks (answer slots)
+    swap: false, // choosing cards to swap with a star
+    swapSel: [],
     lastEventAt: 0,
     sheet: null, // null | 'scores' | 'menu'
     error: '',
@@ -267,13 +269,12 @@
       case 'vote': return g.castVote(pid, p.id);
       case 'closevote': return g.closeVote(pid);
       case 'next': return g.nextRound(pid);
-      case 'reboot': return g.reboot(pid);
+      case 'swap': return g.swapCards(pid, p.cards);
       case 'redraw': return g.redrawBlack(pid);
       case 'skip': return g.skipRound(pid);
       case 'force': return g.forceJudging(pid);
       case 'end': return g.endGame(pid);
       case 'settings': return g.updateSettings(pid, p);
-      case 'addcards': return g.addCustomCards(pid, p.white, p.black);
       case 'kick':
       case 'leave': {
         const target = a === 'kick' ? p.id : pid;
@@ -563,9 +564,15 @@
       A.judgeSel = null;
       A.rank = [];
     }
+    if (prev && (prev.round !== v.round || prev.phase !== v.phase)) {
+      A.swap = false;
+      A.swapSel = [];
+    }
     if (prev && prev.round !== v.round) A.selected = [];
+    if (v.me && !v.me.stars) A.swap = false;
     const ids = new Set((v.me ? v.me.hand : []).map((c) => c.id));
     A.selected = A.selected.filter((id) => ids.has(id));
+    A.swapSel = A.swapSel.filter((id) => ids.has(id));
     // countdowns are sent as "time left" so device clocks don't matter
     A.voteDeadline = v.vote && v.vote.open ? Date.now() + v.vote.remaining : 0;
     A.nextDeadline = v.vote && !v.vote.open && v.vote.nextIn ? Date.now() + v.vote.nextIn : 0;
@@ -586,7 +593,6 @@
     if (A.mode === 'host') {
       const r = dispatch(myHostId(), a, p);
       if (r && !r.ok) toast(msg(r.error), 'err');
-      else if (a === 'addcards' && r) toast(t('Added {w} white and {b} black cards', { w: r.white, b: r.black }));
       changed();
       return r;
     }
@@ -848,8 +854,6 @@
       `<select data-setting="${key}">${options
         .map(([val, label]) => `<option value="${val}"${String(cur) === String(val) ? ' selected' : ''}>${label}</option>`)
         .join('')}</select>`;
-    const pts = [['auto', t('Auto ({n} spaces)', { n: v.target })]];
-    for (let i = 8; i <= 40; i += 2) pts.push([i, t('{n} spaces', { n: i })]);
     const levels = [
       [1, '&#128118; ' + t('Family friendly')],
       [2, '&#128527; ' + t('Cheeky')],
@@ -861,39 +865,13 @@
         <h3>${t('Game settings')}</h3>
         <label class="setting">${t('How dirty?')} ${sel('level', levels, st.level)}</label>
         <label class="setting">${t('Card language')} ${sel('lang', langs, st.lang)}</label>
-        <label class="setting">${t('Board length')} ${sel('boardLength', pts, st.boardLength)}</label>
-        <p class="fine sethint">${t('The Card Czar ranks the answers: 1st place moves 3 spaces, 2nd moves 2, 3rd moves 1 (with only two answers: 2 and 1). First to the finish wins. Auto makes the board shorter when more people play.')}</p>
-        <label class="setting chk"><input type="checkbox" data-setting="boardEvents"${st.boardEvents ? ' checked' : ''}>
-          <span>${t('<b>Special spaces</b> — Walk of Shame, Petty Theft, Plot Twist and more.')}</span></label>
-        <label class="setting">${t('Crowd vote after each round')} ${sel(
-          'vote',
-          [[0, t('Off')], [15, t('{n} seconds', { n: 15 })], [20, t('{n} seconds', { n: 20 })], [30, t('{n} seconds', { n: 30 })], [45, t('{n} seconds', { n: 45 })]],
-          st.vote
-        )}</label>
-        ${
-          st.vote
-            ? `<label class="setting chk"><input type="checkbox" data-setting="votePoint"${st.votePoint ? ' checked' : ''}>
-          <span>${t('<b>Crowd favorite moves 1 space too</b> — otherwise they just get a ⭐.')}</span></label>`
-            : ''
-        }
         <label class="setting">${t("Players' names on cards")} ${sel('personal', [['off', t('Off')], ['some', t('A sprinkle')], ['lots', t('Lots')]], st.personal)}</label>
-        <label class="setting">${t('Sound effects')} ${sel(
-          'sounds',
-          [['auto', t('On the TV (or the Czar’s phone)')], ['all', t('Every phone')], ['off', t('Off')]],
-          st.sounds
-        )}</label>
-        <label class="setting chk"><input type="checkbox" data-setting="multi"${st.multi ? ' checked' : ''}>
-          <span>${t('<b>Pick 2 / Pick 3 cards</b> — black cards that need more than one answer.')}</span></label>
-        <label class="setting chk"><input type="checkbox" data-setting="revealOneByOne"${st.revealOneByOne ? ' checked' : ''}>
-          <span>${t('<b>Reveal answers one at a time</b> — the Card Czar taps to flip each answer so it can be read out.')}</span></label>
-        <label class="setting chk"><input type="checkbox" data-setting="reboot"${st.reboot ? ' checked' : ''}>
-          <span>${t('<b>Rebooting the Universe</b> — players may move back 1 space to swap their whole hand.')}</span></label>
-        <details class="custom"><summary>${t('Add your own cards ({w} white · {b} black in the deck)', { w: v.deck.white, b: v.deck.black })}</summary>
-          <p class="fine">${t("One card per line. For black cards, use _ for each blank. Write {name} to drop in a random player's name.", { name: '{name}' })}</p>
-          <textarea id="cw" rows="4" placeholder="${t('White cards, one per line')}"></textarea>
-          <textarea id="cb" rows="3" placeholder="${t('Black cards, one per line (use _ for blanks)')}"></textarea>
-          <button class="btn small" data-a="addcards">${t('Add cards')}</button>
-        </details>
+        <div class="rules">
+          <h3>${t('How it works')}</h3>
+          <p>${t('The Card Czar reveals the answers one at a time, then ranks them: 🥇 1st moves 3 spaces, 🥈 2nd moves 2, 🥉 3rd moves 1. With only two answers it’s 2 and 1.')}</p>
+          <p>${t('The board is sized for your group: {n} spaces right now. Special spaces shake things up. First to the finish wins.', { n: v.target })}</p>
+          <p>${t('After each round, everyone has 15 seconds to vote for the crowd favorite. Winning earns a ⭐, which you can spend to swap up to 3 cards in your hand.')}</p>
+        </div>
       </div>`;
   }
 
@@ -955,7 +933,7 @@
     const vote = v.vote;
     if (!vote) return '';
     if (vote.open)
-      return `<div class="votebar">&#11088; ${t('Crowd vote! Tap the answer you think was funniest.')} <span class="fine">${t('{s}s left · {a}/{b} voted', {
+      return `<div class="votebar">&#11088; ${t('Crowd vote! Tap the answer you think was funniest. The winner earns a ⭐ card swap.')} <span class="fine">${t('{s}s left · {a}/{b} voted', {
         s: cd('vote'),
         a: vote.voted,
         b: vote.voters,
@@ -995,39 +973,55 @@
       if (isHost && v.submittedCount > 0 && v.submittedCount < v.eligibleCount)
         hostBar.push(`<button class="btn small" data-a="force">${t('Stop waiting — judge now')}</button>`);
       if (isHost) hostBar.push(`<button class="btn small ghost" data-a="skip">${t('Skip round')}</button>`);
+      if (me.isCzar && v.submittedCount === 0) hostBar.unshift(`<button class="btn small ghost" data-a="redraw">${t('Draw a different black card')}</button>`);
       const bar = hostBar.length ? `<div class="bar">${hostBar.join('')}</div>` : '';
+
+      // Spending a star: pick up to 3 cards to swap
+      if (A.swap) {
+        const n = A.swapSel.length;
+        html += `<div class="swapnote">&#11088; ${t('Tap up to 3 cards to swap for new ones.')}</div>`;
+        html += `<div class="hand">${me.hand
+          .map((c) => {
+            const on = A.swapSel.includes(c.id);
+            return `<button class="card white swapcard${on ? ' swapping' : ''}" data-a="swapcard" data-id="${c.id}"><span class="txt">${esc(c.text)}</span>${
+              on ? '<span class="ord">&#128260;</span>' : ''
+            }<span class="mark">${GAME_NAME}</span></button>`;
+          })
+          .join('')}</div>`;
+        html += `<div class="dock"><button class="btn primary wide" data-a="swap-go"${n ? '' : ' disabled'}>${
+          n ? t('Swap {n} card(s) — uses 1 ⭐', { n }) : t('Pick cards to swap')
+        }</button></div><p class="center"><button class="link" data-a="swap-cancel">${t('Cancel')}</button></p>`;
+        return html;
+      }
+      const starBtn = me.stars
+        ? `<p class="center"><button class="btn small starbtn" data-a="swap-start">&#11088; ${t('Use a star to swap up to 3 cards (you have {n})', { n: me.stars })}</button></p>`
+        : '';
       const dimHand = `<h3 class="sub">${t('Your hand')}</h3><div class="hand">${me.hand.map((c) => whiteCardHTML(c, { dim: true })).join('')}</div>`;
       if (me.isCzar) {
         html += `<div class="czarnote">${t("You don't play this round. When everyone's in, you'll pick the funniest answer.")}</div>`;
-        if (v.submittedCount === 0) hostBar.unshift(`<button class="btn small ghost" data-a="redraw">${t('Draw a different black card')}</button>`);
-        return html + (hostBar.length ? `<div class="bar">${hostBar.join('')}</div>` : '') + dimHand;
+        return html + bar + starBtn + dimHand;
       }
       if (me.sittingOut) {
-        return `<div class="czarnote">&#128260; ${t("You're sitting out this round. Here's your brand new hand for next round.")}</div>${bar}${dimHand.replace(
+        return `<div class="czarnote">&#128260; ${t("You're sitting out this round. Here's your brand new hand for next round.")}</div>${bar}${starBtn}${dimHand.replace(
           / dim/g,
           ''
         )}`;
       }
       if (me.played) {
         html += `<div class="played"><h3 class="sub">${t('You played')}</h3><div class="hand">${me.played
-          .map((tx, i) => whiteCardHTML({ text: tx }, { order: me.played.length > 1 ? i + 1 : 0 }))
+          .map((tx) => whiteCardHTML({ text: tx }))
           .join('')}</div><button class="btn small ghost" data-a="retract">${t('Take it back')}</button></div>`;
-        return html + bar + dimHand;
+        return html + bar + starBtn + dimHand;
       }
-      const pick = v.black.pick;
-      const ready = A.selected.length === pick;
+      const ready = A.selected.length === 1;
+      html += starBtn;
       html += `<div class="hand">${me.hand
-        .map((c) => {
-          const i = A.selected.indexOf(c.id);
-          return whiteCardHTML(c, { button: true, order: i >= 0 ? (pick > 1 ? i + 1 : '&#10003;') : 0 });
-        })
+        .map((c) => whiteCardHTML(c, { button: true, order: A.selected.includes(c.id) ? '&#10003;' : 0 }))
         .join('')}</div>`;
       html += `<div class="dock"><button class="btn primary wide" data-a="submit"${ready ? '' : ' disabled'}>${
-        ready ? (pick > 1 ? t('Play these {n} cards', { n: pick }) : t('Play this card')) : t('Select {n} more', { n: pick - A.selected.length })
+        ready ? t('Play this card') : t('Select {n} more', { n: 1 })
       }</button></div>`;
       html += `<p class="center"><button class="link" data-a="sitout">&#128260; ${t('Hate your hand? Sit out this round and get 10 new cards.')}</button></p>`;
-      if (v.settings.reboot && me.pos > 0)
-        html += `<p class="center"><button class="link" data-a="reboot">${t('Or move back 1 space for a new hand and keep playing.')}</button></p>`;
       return html + bar;
     }
 
@@ -1097,9 +1091,9 @@
   // Most crowd-vote stars over the whole game
   function gameStarsHTML() {
     const v = A.view;
-    const max = Math.max(0, ...v.players.map((p) => p.stars || 0));
+    const max = Math.max(0, ...v.players.map((p) => p.crowdWins || 0));
     if (!max) return '';
-    const who = v.players.filter((p) => p.stars === max).map((p) => esc(p.name)).join(' & ');
+    const who = v.players.filter((p) => p.crowdWins === max).map((p) => esc(p.name)).join(' & ');
     return `<div class="votebar done">&#11088; ${t('Crowd favorite of the game: {names} ({n} stars)', { names: `<b>${who}</b>`, n: max })}</div>`;
   }
 
@@ -1155,11 +1149,6 @@
         <div class="row"><input class="inp link" readonly value="${esc(tvUrl())}" onclick="this.select()"><button class="btn small" data-a="copy-tv">${t('Copy')}</button></div>
         <h2>${t('Language')}</h2><div class="row">${langPicker()}</div>
         <h2>${t('Game')}</h2><div class="menu">
-        ${
-          v.settings.reboot && me.pos > 0 && running && v.phase !== 'judging'
-            ? `<button class="btn wide" data-a="reboot">${t('Reboot the Universe (move back 1 space for a new hand)')}</button>`
-            : ''
-        }
         ${me.isHost && running ? `<button class="btn wide" data-a="skip">${t('Skip this round')}</button><button class="btn wide" data-a="end">${t('End game now')}</button>` : ''}
         ${
           A.mode === 'host'
@@ -1417,10 +1406,31 @@
       case 'vote':
         act('vote', { id: b.dataset.id });
         break;
-      case 'reboot':
-        if (confirm(t('Move back 1 space to throw away your whole hand and draw a fresh one?'))) {
-          act('reboot');
-          A.sheet = null;
+      case 'swap-start':
+        A.swap = true;
+        A.swapSel = [];
+        refresh();
+        break;
+      case 'swap-cancel':
+        A.swap = false;
+        A.swapSel = [];
+        refresh();
+        break;
+      case 'swapcard': {
+        const id = Number(b.dataset.id);
+        const i = A.swapSel.indexOf(id);
+        if (i >= 0) A.swapSel.splice(i, 1);
+        else if (A.swapSel.length < 3) A.swapSel.push(id);
+        else return toast(t('You can swap up to 3 cards. Tap one to unselect it.'));
+        refresh();
+        break;
+      }
+      case 'swap-go':
+        if (A.swapSel.length) {
+          act('swap', { cards: A.swapSel.slice() });
+          A.selected = A.selected.filter((id) => !A.swapSel.includes(id));
+          A.swap = false;
+          A.swapSel = [];
           refresh();
         }
         break;
@@ -1453,12 +1463,6 @@
       case 'close-room':
         if (confirm(t('Close the room? Everyone will be disconnected and the game will be deleted.'))) closeRoom();
         break;
-      case 'addcards': {
-        const w = ($('#cw').value || '').split('\n');
-        const bl = ($('#cb').value || '').split('\n');
-        act('addcards', { white: w, black: bl });
-        break;
-      }
       case 'copy':
       case 'copy-tv': {
         const url = a === 'copy' ? shareUrl() : tvUrl();

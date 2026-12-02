@@ -67,12 +67,12 @@ for (let trial = 0; trial < 160; trial++) {
   for (let i = 1; i < n; i++) g.join('P' + i);
   const level = 1 + (trial % 4);
   const lang = trial % 5 === 0 ? 'es' : 'en';
-  const multi = trial % 3 === 0;
-  g.updateSettings(host, { level, lang, multi, vote: trial % 2 ? 20 : 0 });
+  g.updateSettings(host, { level, lang, _test: trial % 2 ? {} : { vote: 0 } });
   assert.ok(g.start(host).ok);
   assert.strictEqual(g.target(), autoBoard(n));
   assert.strictEqual(g.s.board.spaces.length, autoBoard(n) + 1);
-  if (!multi) assert.ok(g.deck.black.every((b) => b.pick === 1), 'no pick-2 cards when multi is off');
+  assert.ok(g.deck.black.every((b) => b.pick === 1), 'never any pick-2 cards');
+  assert.strictEqual(g.s.settings.vote, trial % 2 ? 15 : 0);
   let guard = 0;
   let now = 1e12;
   while (g.s.phase !== 'gameover' && guard++ < 400) {
@@ -145,7 +145,11 @@ for (let trial = 0; trial < 160; trial++) {
   g.join('B');
   g.join('C');
   g.join('D');
-  g.updateSettings(h, { vote: 30, votePoint: true });
+  // players can't change the vote timer or other locked rules
+  g.updateSettings(h, { vote: 45, reboot: true, multi: true, boardLength: 30, boardEvents: false });
+  assert.strictEqual(g.s.settings.vote, 15);
+  assert.strictEqual(g.s.settings.boardLength, 'auto');
+  assert.strictEqual(g.s.settings.boardEvents, true);
   g.start(h);
   playRound(g);
   const entries = g.s.result.entries;
@@ -158,6 +162,19 @@ for (let trial = 0; trial < 160; trial++) {
   assert.ok(g.s.result.crowd.winners.length >= 1);
   const fav = g.player(g.s.result.crowd.winners[0].id);
   assert.ok(fav.stars >= 1);
+  const posBefore = fav.pos;
+  assert.strictEqual(fav.pos, posBefore, 'crowd favorite does not move');
+  // spend the star: swap up to 3 cards
+  const old = fav.hand.slice(0, 3);
+  const handSize = fav.hand.length;
+  assert.strictEqual(g.swapCards(fav.id, fav.hand.slice(0, 4)).ok, false, 'max 3');
+  assert.ok(g.swapCards(fav.id, old).ok);
+  assert.strictEqual(fav.hand.length, handSize);
+  assert.ok(!old.some((c) => fav.hand.includes(c)), 'swapped cards are gone');
+  assert.strictEqual(fav.stars, 0);
+  assert.strictEqual(fav.crowdWins, 1);
+  assert.strictEqual(g.swapCards(fav.id, fav.hand.slice(0, 1)).ok, false, 'no stars left');
+  check(g);
 }
 
 // ---- sit out with everyone else in -> judging starts
@@ -234,7 +251,7 @@ for (let trial = 0; trial < 160; trial++) {
   const h = g.join('A').player.id;
   g.join('B');
   g.join('C');
-  g.updateSettings(h, { vote: 0 });
+  g.updateSettings(h, { _test: { vote: 0 } });
   g.start(h);
   const others = g.s.players.filter((p) => p.id !== g.s.czarId);
   for (const p of others) g.submit(p.id, p.hand.slice(0, 1));

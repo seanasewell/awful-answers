@@ -364,3 +364,11 @@ button.result { width: 100%; text-align: left; font: inherit; color: inherit; bo
 .devchk { display: flex; align-items: center; gap: .5rem; margin: .35rem 0; }
 .devchk select { margin-left: auto; }
 #devstat { margin-top: .5rem; }
+
+/* ---------- rules summary + star swaps ---------- */
+.rules { border-top: 1px solid var(--line); margin-top: .6rem; padding-top: .8rem; }
+.rules p { color: var(--muted); font-size: .88rem; line-height: 1.45; margin: .35rem 0; }
+.starbtn { border-color: #6b5a14; color: #ffe27a; background: #2a2410; }
+.swapnote { text-align: center; background: #2a2410; border: 1px solid #6b5a14; color: #ffe27a; border-radius: 12px; padding: .8rem 1rem; margin-bottom: .8rem; }
+.card.white.swapping { border-color: #ffd24a; box-shadow: 0 0 0 3px #ffd24a; transform: translateY(-4px); }
+.card.white.swapping .ord { background: #ffd24a; }

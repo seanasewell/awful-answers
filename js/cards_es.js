@@ -1,6 +1,6 @@
 /*
  * Mazo en español. Niveles: 1 = Familiar, 2 = Pícaro, 3 = Picante, 4 = Sin filtro.
- * Usa _ para cada espacio en blanco y {name} para el nombre de un jugador.
+ * Usa _ para el espacio en blanco (una sola respuesta por carta) y {name} para el nombre de un jugador.
  */
 window.DECKS = window.DECKS || {};
 window.DECKS.es = {
@@ -203,7 +203,6 @@ window.DECKS.es = {
       "¿Qué hay en el refri de la oficina?",
       "Lo que más me gusta de la escuela es _.",
       "La nueva película de superhéroes: El increíble _.",
-      "Paso 1: _. Paso 2: _. Paso 3: ¡Ganancias!",
       "¿Qué dejaron los extraterrestres en mi patio?",
       "La maestra tiene un secreto: _.",
       "El ingrediente secreto del mole de la abuela es _.",
@@ -212,7 +211,6 @@ window.DECKS.es = {
     2: [
       "¿Por qué mi papá se encierra en la cochera todo el día?",
       "Nadie en el trabajo sabe de _.",
-      "Mi propósito de año nuevo: menos _, más _.",
       "¿Cuál es mi defecto tóxico?",
       "Lo único que me mantiene vivo es _.",
       "Mi calificación de Uber bajó por _.",
