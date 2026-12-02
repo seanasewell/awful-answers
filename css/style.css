@@ -341,7 +341,7 @@ button.result { width: 100%; text-align: left; font: inherit; color: inherit; bo
 .card.black.big .foot .mark { font-size: .85rem; opacity: .85; letter-spacing: 0; }
 .tv-claim { font-size: clamp(14px, 1.5vw, 34px); color: #ffe27a; margin-top: 1vw; }
 /* Language picker sits in the top-right corner of the screen on the start and join pages */
-.welcome .langrow { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: 16px; z-index: 30; }
+.welcome .langrow { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 16px; z-index: 30; }
 .welcome { padding-top: 3.5rem; }
 
 /* ---------- TV lobby + side panel layout ---------- */
@@ -364,7 +364,7 @@ button.result { width: 100%; text-align: left; font: inherit; color: inherit; bo
 .sheet h2 { margin-top: 1rem; }
 
 /* ---------- emoji picker ---------- */
-.emojis { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: .35rem; max-height: 150px; overflow-y: auto; padding: .15rem; }
+.emojis { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: .35rem; max-height: 196px; overflow-y: auto; padding: .15rem; }
 .emo { background: #000; border: 2px solid var(--line); border-radius: 10px; font-size: 1.4rem; line-height: 1; padding: .45rem 0; cursor: pointer; }
 .emo.sel { border-color: #fff; background: #222; box-shadow: 0 0 0 2px #fff; }
 .emo-in { font-style: normal; }
@@ -387,5 +387,5 @@ button.result { width: 100%; text-align: left; font: inherit; color: inherit; bo
 #tvctl .panel { margin-top: 2.5rem; }
 @media (max-width: 800px) {
   .tv { padding-top: 4.2rem; }
-  .tv-menurow { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 12px; z-index: 30; margin: 0; }
+  .tv-menurow { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: 12px; z-index: 30; margin: 0; }
 }

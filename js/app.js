@@ -21,7 +21,14 @@
   };
 
   // Emojis players can pick to show next to their name
-  const EMOJIS = ['😈', '😎', '🤠', '🥸', '🤡', '👽', '👻', '💀', '🦄', '🐸', '🐷', '🐵', '🦊', '🐼', '🐯', '🦁', '🐔', '🐙', '🦖', '🦩', '🐶', '🐱', '🐍', '🦝', '🌮', '🍕', '🌶️', '🔥', '💩', '🍺', '🍷', '🎸', '👑', '🧠', '💅', '🥑', '🍩', '🎃', '⚡', '🌈'];
+  const EMOJIS = [
+    '😈', '😎', '🤠', '🥸', '🤡', '👽', '👻', '💀', '🤖', '👹', '🤓', '🥳', '😏', '🙃', '😬', '🤪', '😵‍💫', '🫠', '🥴', '🤑',
+    '🦄', '🐸', '🐷', '🐵', '🙈', '🦊', '🐼', '🐨', '🐯', '🦁', '🐮', '🐔', '🐧', '🦆', '🦉', '🐙', '🦑', '🦀', '🦖', '🦕',
+    '🐊', '🐢', '🦩', '🦜', '🐶', '🐱', '🐍', '🦝', '🦥', '🦦', '🐐', '🦙', '🦔', '🐝', '🐞', '🦋', '🐌', '🦈', '🐳', '🐬',
+    '🌮', '🍕', '🍔', '🌭', '🍟', '🥓', '🍩', '🧁', '🍦', '🌶️', '🥑', '🍍', '🍉', '🍒', '🧀', '🥨', '🍿', '🍺', '🍷', '🍸',
+    '🔥', '💩', '⚡', '🌈', '⭐', '🌵', '🍄', '💎', '🎸', '🎺', '🥁', '🎮', '🎲', '🎯', '🏆', '👑', '🧠', '💅', '🦷', '👀',
+    '🧢', '🕶️', '💋', '🎃', '🪩', '🧨', '🚀', '🛸', '🏴‍☠️', '🧻',
+  ];
   const randomEmoji = () => EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
 
   const A = {
@@ -782,8 +789,6 @@
       <input id="name" class="inp" maxlength="20" autocomplete="nickname" placeholder="${t('e.g. Sam')}" value="${esc(A.name)}">
       ${emojiPicker()}
       <button class="btn primary wide" data-a="join">${t('Join game')}</button>
-      <button class="btn ghost wide" data-a="join-tv">&#128250; ${t('Show this game on this screen as the TV')}</button>
-      <button class="btn ghost wide" data-a="home">${t('Start my own game instead')}</button>
     </div>`;
   }
 
