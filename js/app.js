@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  const GAME_NAME = 'Awful Answers';
+  const GAME_NAME = 'Bad Company';
   const t = (k, p) => I18N.t(k, p);
   const msg = (m) => (m && typeof m === 'object' ? t(m.k, m.p) : t(String(m || '')));
   const $ = (s, r = document) => r.querySelector(s);
@@ -723,7 +723,7 @@
   // ---------------- pre-game screens ----------------
   function logoHTML() {
     return `<div class="logo"><div class="card black big"><div class="txt">${GAME_NAME}.</div><div class="foot"><span class="mark">${t(
-      'A party game for horrible people'
+      'Good friends. Terrible answers.'
     )}</span></div></div></div>`;
   }
 
@@ -1175,7 +1175,7 @@
     if (v.phase === 'lobby') {
       const chips = v.players.map((p) => `<span class="chip${p.connected ? '' : ' off'}">${esc(p.name)}${p.bot ? ' &#129302;' : ''}</span>`).join('');
       return `<div class="tv-lobby">
-        <div class="tv-title">${GAME_NAME}<span>${t('A party game for horrible people')}</span></div>
+        <div class="tv-title">${GAME_NAME}<span>${t('Good friends. Terrible answers.')}</span></div>
         <div class="tv-invite"><div class="qr">${qrSVG(url)}</div>
           <div><p class="tv-big">${t('Scan to join on your phone')}</p>
           <p class="fine">${t('or open {url}', { url: `<b class="tv-url">${esc(url.replace(/^https?:\/\//, ''))}</b>` })}</p>

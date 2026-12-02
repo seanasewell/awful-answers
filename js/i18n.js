@@ -20,7 +20,7 @@
       'Not connected — reconnecting…': 'Sin conexión: reconectando…',
       'DRAW {n}': 'TOMA {n}',
       'PICK {n}': 'ELIGE {n}',
-      'A party game for horrible people': 'Un juego de fiesta para gente horrible',
+      'Good friends. Terrible answers.': 'Buenos amigos. Respuestas terribles.',
       'Your name': 'Tu nombre',
       'e.g. Sam': 'ej. Sam',
       'Start a new game': 'Empezar un juego nuevo',

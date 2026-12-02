@@ -1,4 +1,6 @@
-# Awful Answers
+# Bad Company
+
+*Good friends. Terrible answers.*
 
 A Cards Against Humanity–style party game you can play on your phones from a GitHub Pages link. One person hosts, everyone else joins with a link or QR code, and the game keeps score for you.
 
@@ -15,18 +17,18 @@ A Cards Against Humanity–style party game you can play on your phones from a G
 
 ## Put it on GitHub Pages (about 2 minutes)
 
-1. Create a new **public** repository on GitHub (for example `awful-answers`).
+1. Create a new **public** repository on GitHub (for example `bad-company`).
 2. Upload everything in this folder to the repo's root: `index.html`, `css/`, `js/`, `README.md` and `.nojekyll`.
    - On the GitHub site, use **Add file → Upload files** and drag the folder contents in.
    - Or, from a terminal:
      ```bash
-     git init && git add . && git commit -m "Awful Answers"
+     git init && git add . && git commit -m "Bad Company"
      git branch -M main
-     git remote add origin https://github.com/YOUR-NAME/awful-answers.git
+     git remote add origin https://github.com/YOUR-NAME/bad-company.git
      git push -u origin main
      ```
 3. In the repo, go to **Settings → Pages**. Under **Build and deployment**, choose **Deploy from a branch**, then branch **main**, folder **/ (root)**, then **Save**.
-4. After a minute or so your game is live at `https://YOUR-NAME.github.io/awful-answers/`.
+4. After a minute or so your game is live at `https://YOUR-NAME.github.io/bad-company/`.
 
 ## How to play
 

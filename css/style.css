@@ -372,3 +372,4 @@ button.result { width: 100%; text-align: left; font: inherit; color: inherit; bo
 .swapnote { text-align: center; background: #2a2410; border: 1px solid #6b5a14; color: #ffe27a; border-radius: 12px; padding: .8rem 1rem; margin-bottom: .8rem; }
 .card.white.swapping { border-color: #ffd24a; box-shadow: 0 0 0 3px #ffd24a; transform: translateY(-4px); }
 .card.white.swapping .ord { background: #ffd24a; }
+.card.black.big .foot .mark { font-size: .85rem; opacity: .85; letter-spacing: 0; }
