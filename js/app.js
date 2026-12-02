@@ -1197,9 +1197,7 @@
         .filter((p) => !p.isCzar)
         .map(
           (p) =>
-            `<span class="chip${p.submitted ? ' done' : ''}${p.sittingOut ? ' out' : ''}${p.connected ? '' : ' off'}">${p.submitted ? '&#10003; ' : p.sittingOut ? '&#128260; ' : ''}${esc(
-              p.name
-            )}</span>`
+            `<span class="chip${p.submitted ? ' done' : ''}${p.sittingOut ? ' out' : ''}${p.connected ? '' : ' off'}">${p.submitted ? '&#10003; ' : p.sittingOut ? '&#128260; ' : ''}${who(p)}</span>`
         )
         .join('');
       return `<div class="tv-status">${t('Round {n}', { n: v.round })} &middot; ${t('{czar} is the Judge', { czar: czName })}</div>
