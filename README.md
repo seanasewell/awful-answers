@@ -7,7 +7,9 @@ A Cards Against Humanity–style party game you can play on your phones from a G
 - Scores live on a scoreboard everyone can see. First to 7 points wins by default, and the host can change that.
 - If someone's phone sleeps or they refresh, they reconnect automatically with their hand and points.
 - If the host refreshes, the game is restored from their browser.
-- The deck has 466 white cards and 141 black cards, and the host can add custom cards in the lobby.
+- **English deck:** 695 white and 231 black cards, plus name cards. **Spanish deck:** 157 white and 64 black cards. The host can add custom cards in the lobby.
+- Four vulgarity levels, from Family friendly to Filthy.
+- English and Spanish interface. Each phone can pick its own language.
 
 ---
 
@@ -53,6 +55,33 @@ The TV shows the big QR code, the black card, who has played, the answers and th
 
 **Already playing on phones?** Open the ☰ menu, copy the **Put it on a TV** link, and open it on the laptop or TV. It joins as a viewer and isn't counted as a player.
 
+## Settings (host, in the lobby)
+
+- **How dirty?**
+  - 👶 Family friendly
+  - 😏 Cheeky
+  - 🌶️ Spicy (the default)
+  - 🔥 Filthy
+
+  Each level includes all the milder cards too.
+- **Card language:** English or Español.
+- **Points to win:** Auto (the default) or a fixed number. Auto means 7 points for 3–4 players, 6 for 5–6, 5 for 7, and 4 for 8 or more.
+- **Crowd vote:** after the Czar picks, everyone gets 15–45 seconds to vote for their favorite answer. Nobody can vote for their own. The crowd favorite gets a ⭐, or a point too if you turn that on. The next round starts automatically a few seconds after voting ends.
+- **Sound effects:** answers with certain words make a sound when revealed.
+  - Fart, burp, toilet, kiss, wolf-whistle (sexy/naked)
+  - Explosion, police siren, cash register, dog bark, bees
+  - Goose/clown honk, snore, boing, rimshot (jokes), sad trombone (death, crying)
+
+  If a TV screen is in the game, only the TV plays sounds. Otherwise the Card Czar's phone does. You can also choose every phone, or off. To add words, edit the list at the top of `js/sounds.js`.
+- **Pick 2 / Pick 3 cards:** off by default, so every black card takes one answer.
+- **Players' names on cards:** see Personalized cards below.
+- **Reveal answers one at a time**
+- **Rebooting the Universe**
+
+**Sit out for a new hand:** any player can tap "Hate your hand? Sit out this round". They skip playing that round and get 10 brand-new cards.
+
+**Language:** each phone picks its own interface language (top of the home screen, or the ☰ menu). The host picks the card language. To add another language, translate the list in `js/i18n.js` and add a deck file like `js/cards_es.js`.
+
 ## Personalized cards
 
 Players' names get mixed into the deck. Some white cards will mention someone else at the table ("Sean's browser history."), and some black cards will too ("What is Sean hiding in the basement? _"). You never get a white card with your own name on it. People who join mid-game are added to the mix.
@@ -72,9 +101,9 @@ To write your own, use `{name}` in a custom card (or `{name2}` for a second, dif
 - **Draw 2, Pick 3** cards: everyone (except the Czar) draws 2 extra cards before playing.
 - Once everyone has played, the Czar reveals the answers one at a time (no names), reads each out, and picks a favorite. That player gets 1 point.
 - Hands refill to 10 and the Czar role passes to the next player.
-- The first player to reach the target score (7 by default) wins.
+- The first player to reach the target score wins. By default the target depends on how many people are playing.
 
-**House rule (official, optional, on by default):** *Rebooting the Universe.* Trade in 1 point to throw away your whole hand and draw a new one.
+**House rule (official, optional, off by default):** *Rebooting the Universe.* Trade in 1 point to throw away your whole hand and draw a new one.
 
 **Host controls:**
 - **Stop waiting — judge now** if someone has wandered off.
@@ -87,7 +116,7 @@ To write your own, use `{name}` in a custom card (or `{name2}` for a second, dif
 ## Adding cards
 
 - **For one game:** in the lobby, the host opens **Add your own cards**. Enter one card per line, and use `_` for blanks on black cards.
-- **Permanently:** edit `js/cards.js`. White cards are plain strings. Black cards use `_` for each blank, and the number of blanks decides how many cards people play. To force a pick count, write `{ text: "Make a haiku.", pick: 3 }`.
+- **Permanently:** edit `js/cards.js` (English) or `js/cards_es.js` (Spanish). Cards are grouped by level (1 Family, 2 Cheeky, 3 Spicy, 4 Filthy). White cards are plain strings. Black cards use `_` for each blank, and the number of blanks decides how many cards people play. To force a pick count, write `{ text: "Make a haiku.", pick: 3 }`.
 
 The official Cards Against Humanity card text is released under a Creative Commons BY-NC-SA 2.0 license (non-commercial, with attribution). If you paste it in, keep the repo non-commercial and credit them.
 
