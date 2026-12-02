@@ -24,7 +24,9 @@ function shuffleIdx(n) {
   return a;
 }
 
+// Plays one round up to the results show. opts.voters: how many people vote (default: everyone).
 function playRound(g, opts = {}) {
+  let now = opts.now || Date.now();
   const b = g.blackCard();
   for (const p of g.s.players) {
     if (p.id === g.s.czarId) continue;
@@ -37,16 +39,59 @@ function playRound(g, opts = {}) {
   assert.strictEqual(g.s.phase, 'judging');
   const order = shuffleIdx(g.s.judgeOrder.length).slice(0, g.places());
   if (g.s.judgeOrder.length > 1) assert.strictEqual(g.pick(g.s.czarId, order).ok, false, 'must reveal first');
+  assert.ok(!g.s.vote || g.s.judgeOrder.length === g.s.revealed, 'no voting before every answer is out');
   while (g.s.revealed < g.s.judgeOrder.length) assert.ok(g.revealNext(g.s.czarId).ok);
   if (order.length > 1) assert.strictEqual(g.pick(g.s.czarId, order.slice(0, 1)).ok, false, 'must rank every place');
   const before = Object.fromEntries(g.s.players.map((p) => [p.id, p.score]));
   const ranked = order.map((i) => g.s.judgeOrder[i]);
-  assert.ok(g.pick(g.s.czarId, order, opts.now).ok);
+  // the Judge locks in first; nothing is revealed while the crowd is still voting
+  assert.ok(g.pick(g.s.czarId, order, now).ok);
+  if (g.s.vote && g.s.vote.open) {
+    assert.strictEqual(g.s.phase, 'judging', 'picks stay secret during the vote');
+    assert.strictEqual(g.castVote(g.s.czarId, 0).ok, false, 'the Judge does not vote');
+    const voters = g.s.players.filter((p) => p.id !== g.s.czarId);
+    const self = voters.find((p) => g.s.judgeOrder.includes(p.id));
+    if (self) assert.strictEqual(g.castVote(self.id, g.s.judgeOrder.indexOf(self.id)).ok, false, 'no voting for yourself');
+    const n = opts.voters == null ? voters.length : opts.voters;
+    for (const p of voters.slice(0, n)) {
+      if (!g.s.vote || !g.s.vote.open) break;
+      const slot = g.s.judgeOrder.findIndex((pid) => pid !== p.id);
+      assert.ok(g.castVote(p.id, slot).ok);
+    }
+    if (g.s.vote && g.s.vote.open) {
+      now += 21000;
+      assert.ok(g.tick(now), 'the vote times out');
+    }
+  }
+  assert.strictEqual(g.s.phase, 'reveal');
   const pts = placePoints(order.length);
   ranked.forEach((pid, i) => {
     const p = g.player(pid);
     if (p) assert.strictEqual(p.score - before[pid], pts[i], 'place points');
   });
+  return now;
+}
+
+// Runs the results show to the end and checks its order: 3rd, 2nd, 1st, crowd favorite.
+function runShow(g, now) {
+  const seen = [];
+  const want = g.s.result.entries.filter((e) => e.place).map((e) => 'p' + e.place).reverse();
+  if (g.s.result.crowd) want.push('crowd');
+  const watcher = g.s.players[0].id;
+  assert.strictEqual(g.view(watcher, now).show.shown, 0, 'starts with the drumroll');
+  const startScores = g.view(watcher, now).players.map((p) => p.score);
+  for (let i = 0; i < 100 && g.s.phase === 'reveal'; i++) {
+    now += 500;
+    g.tick(now);
+    if (g.s.phase !== 'reveal') break;
+    const v = g.view(watcher, now);
+    const last = v.show.items[v.show.items.length - 1];
+    const key = last ? (last.kind === 'crowd' ? 'crowd' : 'p' + last.place) : null;
+    if (key && seen[seen.length - 1] !== key) seen.push(key);
+    if (seen.length === 0) assert.deepStrictEqual(v.players.map((p) => p.score), startScores, 'scores wait for the reveal');
+  }
+  assert.deepStrictEqual(seen, want, 'reveal order');
+  return now;
 }
 
 // ---- place points: 3/2/1, or 2/1 with two answers
@@ -73,34 +118,17 @@ for (let trial = 0; trial < 160; trial++) {
   assert.ok(g.deck.black.every((b) => b.pick === 1), 'never any pick-2 cards');
   assert.strictEqual(g.s.settings.vote, trial % 2 ? 20 : 0);
   let guard = 0;
-  let now = 1e12;
+  let now = Date.now();
   while (g.s.phase !== 'gameover' && guard++ < 400) {
     check(g);
     if (g.s.phase === 'playing') {
-      if (g.s.phase === 'playing') playRound(g, { now });
+      now = playRound(g, { now, voters: trial % 3 });
       rounds++;
-    } else if (g.s.phase === 'reveal') {
-      if (g.s.vote) {
-        // a few people vote, then time runs out
-        for (const p of g.s.players.slice(0, 2)) {
-          const target = g.s.result.entries.find((e) => e.playerId !== p.id);
-          if (target) assert.ok(g.castVote(p.id, target.playerId).ok);
-        }
-        const self = g.s.result.entries[0].playerId;
-        if (g.s.vote && g.s.vote.open) assert.strictEqual(g.castVote(self, self).ok, false);
-        now += 21000;
-        g.tick(now);
-        if (g.s.phase === 'reveal') {
-          assert.ok(g.s.result.crowd, 'crowd result');
-          now += 9000;
-          assert.ok(g.tick(now));
-          assert.strictEqual(g.s.phase, 'playing', 'auto next round after vote');
-        }
-      } else {
+      if (trial % 4 === 3) {
         const prev = g.s.czarId;
-        assert.ok(g.nextRound(prev).ok);
-        assert.notStrictEqual(g.s.czarId, prev);
-      }
+        assert.ok(g.nextRound(prev).ok, 'the Judge can skip the show');
+        assert.ok(g.s.phase === 'gameover' || g.s.czarId !== prev);
+      } else now = runShow(g, now);
     }
   }
   assert.strictEqual(g.s.phase, 'gameover');
@@ -142,18 +170,11 @@ for (let trial = 0; trial < 160; trial++) {
   assert.strictEqual(g.s.settings.vote, 20 === g.s.settings.vote ? 20 : -1, 'vote is 20 seconds');
   g.start(h);
   playRound(g);
-  const entries = g.s.result.entries;
-  assert.ok(g.s.vote.open);
-  for (const p of g.s.players) {
-    const t = entries.find((e) => e.playerId !== p.id);
-    g.castVote(p.id, t.playerId);
-  }
-  assert.ok(!g.s.vote || !g.s.vote.open, 'closes when all voted');
-  assert.ok(g.s.result.crowd.winners.length >= 1);
+  assert.ok(g.s.result.crowd.winners.length >= 1, 'closes early when all voted');
   const fav = g.player(g.s.result.crowd.winners[0].id);
   assert.ok(fav.stars >= 1);
-  const scoreBefore = fav.score;
-  assert.strictEqual(fav.score, scoreBefore, 'crowd favorite gets no points');
+  assert.strictEqual(g.view(fav.id).me.stars, 0, 'the star shows up with the crowd favorite reveal');
+  runShow(g, Date.now());
   // spend the star: a whole new hand
   const old = fav.hand.slice();
   assert.ok(g.swapHand(fav.id).ok);
@@ -247,7 +268,7 @@ for (let trial = 0; trial < 160; trial++) {
   assert.ok(g.view(null));
 }
 
-// ---- emojis are unique; the crowd vote is anonymous and scores stay frozen until it ends
+// ---- emojis are unique; votes and the Judge's picks stay secret until the show
 {
   const g = new Game(DECKS);
   g.setDisplayHost();
@@ -257,18 +278,61 @@ for (let trial = 0; trial < 160; trial++) {
   g.join('C', null, '🌮');
   g.join('D', null, '🍕');
   g.start('display');
-  playRound(g);
-  assert.ok(g.s.vote && g.s.vote.open);
-  const v = g.view(g.s.players[0].id);
-  assert.ok(v.result.anonymous && v.result.entries.every((e) => e.name === '') && v.result.winnerName === '');
-  assert.ok(v.players.every((p) => p.score === 0), 'scores frozen during the vote');
-  const voter = g.s.players.find((p) => p.id !== v.result.entries[0].playerId);
-  g.castVote(voter.id, v.result.entries[0].playerId);
-  assert.deepStrictEqual(g.view(null).vote.tally[v.result.entries[0].playerId], [voter.emoji]);
+  for (const p of g.s.players) if (p.id !== g.s.czarId) g.submit(p.id, p.hand.slice(0, 1));
+  while (g.s.revealed < g.s.judgeOrder.length) g.revealNext(g.s.czarId);
+  assert.ok(g.s.vote && g.s.vote.open, 'the vote opens once every answer is out');
+  assert.ok(g.pick(g.s.czarId, [0, 1, 2]).ok);
+  const voter = g.s.players.find((p) => p.id !== g.s.czarId && p.id !== g.s.judgeOrder[0]);
+  assert.ok(g.castVote(voter.id, 0).ok);
+  const v = g.view(voter.id);
+  assert.strictEqual(v.phase, 'judging');
+  assert.strictEqual(v.vote.myVote, 0);
+  assert.ok(!('tally' in v.vote), 'no live tally');
+  assert.strictEqual(v.myRanking, null, "players can't see the Judge's picks");
+  assert.strictEqual(v.judgeLocked, true);
+  assert.deepStrictEqual(g.view(g.s.czarId).myRanking, [0, 1, 2], 'the Judge sees their own picks');
+  assert.ok(!JSON.stringify(v).includes('"place"'), 'no places leak');
   g._closeVote();
-  const after = g.view(null);
-  assert.ok(!after.result.anonymous && after.result.entries.every((e) => e.name));
-  assert.ok(after.players.some((p) => p.score > 0), 'scores show after the vote');
+  assert.strictEqual(g.s.phase, 'reveal');
+  let now = Date.now();
+  const sv = g.view(null, now);
+  assert.strictEqual(sv.show.items.length, 0);
+  assert.ok(sv.players.every((p) => p.score === 0), 'scores wait for the reveal');
+  now = runShow(g, now);
+  assert.strictEqual(g.s.phase, 'playing');
+  assert.strictEqual(g.s.result, null);
+}
+
+// ---- the show: crowd favorite carries the voters' emojis, then a 10 second countdown
+{
+  const g = new Game(DECKS);
+  g.setDisplayHost();
+  ['A', 'B', 'C', 'D'].forEach((n, i) => g.join(n, null, ['😈', '🦄', '🌮', '🍕'][i]));
+  g.start('display');
+  for (const p of g.s.players) if (p.id !== g.s.czarId) g.submit(p.id, p.hand.slice(0, 1));
+  while (g.s.revealed < g.s.judgeOrder.length) g.revealNext(g.s.czarId);
+  const target = g.s.judgeOrder[0];
+  const voters = g.s.players.filter((p) => p.id !== g.s.czarId && p.id !== target);
+  for (const p of voters) g.castVote(p.id, 0);
+  g.pick(g.s.czarId, [2, 1, 0]);
+  let now = Date.now();
+  // the remaining voter (the target) has not voted, so time it out
+  if (g.s.phase === 'judging') {
+    now += 21000;
+    g.tick(now);
+  }
+  for (let i = 0; i < 60 && !g.s.show.done; i++) g.tick((now += 500));
+  const v = g.view(null, now);
+  const crowd = v.show.items[v.show.items.length - 1];
+  assert.strictEqual(crowd.kind, 'crowd');
+  assert.strictEqual(crowd.winners[0].playerId, target);
+  assert.deepStrictEqual(crowd.winners[0].voters.sort(), voters.map((p) => p.emoji).sort());
+  assert.strictEqual(v.show.items[2].place, 1, '1st place comes right before the crowd favorite');
+  assert.ok(v.show.done && v.show.nextIn > 9000 && v.show.nextIn <= 10000, 'next round in 10 seconds');
+  g.tick(now + 9000);
+  assert.strictEqual(g.s.phase, 'reveal');
+  g.tick(now + 10001);
+  assert.strictEqual(g.s.phase, 'playing');
 }
 
 console.log('OK games', games, 'rounds', rounds);

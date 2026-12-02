@@ -405,3 +405,83 @@ button.result { width: 100%; text-align: left; font: inherit; color: inherit; bo
   0% { transform: translate(0, -20px) rotate(0); }
   100% { transform: translate(var(--drift), 110vh) rotate(var(--spin)); }
 }
+
+/* ---------- crowd vote during judging ---------- */
+.answer.votable { border-color: #6b5a14; box-shadow: 0 0 0 2px #6b5a14; }
+.answer.votable:active { transform: scale(.98); }
+.answer.voted { border-color: #ffd24a; box-shadow: 0 0 0 4px #ffd24a; }
+.answer .yours { font-size: .72rem; font-weight: 700; color: #777; text-transform: uppercase; letter-spacing: .06em; }
+.answer .myvote { align-self: flex-start; font-size: .75rem; font-weight: 800; background: #ffd24a; color: #000; border-radius: 999px; padding: .1rem .55rem; }
+.tv-sub { font-size: .7em; color: var(--muted); margin-top: .4rem; }
+.tv-status .timer { display: inline-block; margin-left: .5rem; background: #000; border: 1px solid #6b5a14; color: #ffe27a; border-radius: 999px; padding: 0 .6rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+/* ---------- the results show: 3rd, 2nd, 1st, crowd favorite ---------- */
+.show { display: flex; flex-direction: column; align-items: center; gap: 1rem; padding: .5rem 0 1rem; }
+.show-black .card.black { min-height: 0; max-width: 340px; padding-bottom: 2rem; }
+.show-black .card.black .txt { font-size: 1rem; }
+.drum { font-size: 1.6rem; font-weight: 800; text-align: center; padding: 2rem 0; animation: drum .6s ease-in-out infinite alternate; }
+@keyframes drum { from { transform: scale(1); } to { transform: scale(1.06); } }
+.podiums { width: 100%; max-width: 460px; display: flex; flex-direction: column; gap: .9rem; }
+.podium {
+  position: relative; background: var(--panel); border: 2px solid var(--line); border-radius: 18px;
+  padding: 1rem 1rem 1.1rem; display: flex; flex-direction: column; align-items: center; text-align: center; gap: .35rem;
+}
+.podium .medal { font-size: 2.6rem; line-height: 1; }
+.podium .plabel { font-size: .72rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 800; }
+.podium .pname { font-size: 1.25rem; font-weight: 800; }
+.podium .podcard { aspect-ratio: auto; min-height: 0; max-width: 340px; padding: .9rem 1rem; text-align: center; margin-top: .2rem; }
+.podium .podcard .txt { font-size: 1.1rem; }
+.podium .ppts { position: absolute; top: .8rem; right: .9rem; font-weight: 800; background: var(--good); color: #000; border-radius: 999px; padding: .1rem .55rem; font-size: .85rem; }
+.podium.p2 { border-color: #9aa3ad; }
+.podium.p3 { border-color: #a8703f; }
+/* 1st place takes the spotlight */
+.podium.p1 { border-color: #ffd24a; background: radial-gradient(circle at 50% 0%, #3a300c 0%, #1a1a1a 70%); padding: 1.4rem 1rem 1.5rem; box-shadow: 0 0 40px rgba(255, 210, 74, .25); }
+.podium.p1 .medal { font-size: 4.2rem; }
+.podium.p1 .pname { font-size: 1.7rem; }
+.podium.p1 .podcard .txt { font-size: 1.35rem; }
+.podium.p1 .plabel { color: #ffd24a; }
+.podium.crowd { border-color: #6b5a14; background: #2a2410; }
+.podium.crowd .plabel { color: #ffe27a; }
+.podium.crowd .votemojis { justify-content: center; }
+.podium.pop { animation: podpop .6s cubic-bezier(.2, 1.6, .4, 1); }
+.podium.p1.pop { animation: podpop1 .9s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes podpop { from { transform: scale(.6); opacity: 0; } }
+@keyframes podpop1 { 0% { transform: scale(.3) rotate(-4deg); opacity: 0; } 60% { transform: scale(1.06) rotate(1deg); opacity: 1; } }
+.nextcd { font-size: 1.2rem; font-weight: 700; text-align: center; padding: .5rem 0; }
+.nextcd .cd { display: inline-block; min-width: 1.6em; font-size: 1.8rem; font-variant-numeric: tabular-nums; color: #ffd24a; }
+.nextcd.final { font-size: 1.5rem; color: #ffd24a; }
+
+/* the TV gets it bigger */
+.show.tv .podiums { max-width: 760px; }
+.show.tv .show-black .card.black { max-width: 520px; }
+.show.tv .show-black .card.black .txt { font-size: 1.4rem; }
+.show.tv .podium .pname { font-size: 1.8rem; }
+.show.tv .podium .podcard { max-width: 560px; }
+.show.tv .podium .podcard .txt { font-size: 1.5rem; }
+.show.tv .podium.p1 .medal { font-size: 6rem; }
+.show.tv .podium.p1 .pname { font-size: 2.6rem; }
+.show.tv .podium.p1 .podcard .txt { font-size: 2rem; }
+.show.tv .drum { font-size: 2.6rem; }
+.show.tv .nextcd { font-size: 1.8rem; }
+.show.tv .nextcd .cd { font-size: 2.6rem; }
+.podium.crowd .cws { width: 100%; display: flex; flex-direction: column; align-items: center; gap: .8rem; }
+.podium.crowd .cw { display: flex; flex-direction: column; align-items: center; gap: .35rem; width: 100%; }
+/* TV: 1st across the top, 2nd and 3rd side by side, crowd favorite below — all on one screen */
+.show.tv { gap: .7rem; padding-top: 0; }
+.show.tv .show-black .card.black { padding: .7rem 1rem 1.6rem; }
+.show.tv .podiums { max-width: 1100px; display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.show.tv .podium.p1 { grid-column: 1 / -1; padding: 1rem 1rem 1.2rem; }
+.show.tv .podium.crowd { grid-column: 1 / -1; padding: .7rem 1rem .9rem; }
+.show.tv .podium { padding: .8rem 1rem 1rem; gap: .25rem; }
+.show.tv .podium .medal { font-size: 2.4rem; }
+.show.tv .podium.p1 .medal { font-size: 4.5rem; }
+.show.tv .podium .pname { font-size: 1.5rem; }
+.show.tv .podium.p1 .pname { font-size: 2.3rem; }
+.show.tv .podium .podcard .txt { font-size: 1.3rem; }
+.show.tv .podium.p1 .podcard .txt { font-size: 1.9rem; }
+.show.tv .podium.crowd .cws { flex-direction: row; justify-content: center; flex-wrap: wrap; }
+.show.tv .podium.crowd .cw { flex-direction: row; justify-content: center; width: auto; gap: 1rem; }
+.show.tv .podium.crowd .podcard { width: auto; max-width: 480px; margin: 0; }
+.show.tv .podium.crowd .votemojis { width: auto; }
+.show.tv .podium.crowd .medal { font-size: 2.2rem; }
+.show.tv .nextcd { padding: 0; }

@@ -59,6 +59,8 @@
   // Fixed rules (not settings): crowd vote lasts 20 seconds,
   // answers are revealed one at a time, single-answer cards only.
   const VOTE_SECONDS = 20;
+  // The results show: 3rd, then 2nd, then 1st, then the crowd favorite, then a countdown.
+  const SHOW = { intro: 1800, place: 3200, first: 5000, crowd: 0, countdown: 10000, gameover: 5000 };
 
   const DEFAULT_SETTINGS = {
     handSize: 10,
@@ -152,6 +154,8 @@
         custom: { white: [], black: [], pwhite: [], pblack: [] },
         result: null,
         vote: null,
+        ranked: null, // the Judge's secret picks until the vote is over too
+        show: null, // the results show after each round
         target: null,
         winnerId: null,
         settings: Object.assign({}, DEFAULT_SETTINGS),
@@ -185,6 +189,8 @@
       g.s.sittingOut = g.s.sittingOut || {};
       g.s.custom = g.s.custom || { white: [], black: [], pwhite: [], pblack: [] };
       if (g.s.vote === undefined) g.s.vote = null;
+      if (g.s.ranked === undefined) g.s.ranked = null;
+      if (g.s.show === undefined) g.s.show = null;
       g.deck.pwhite = g.deck.pwhite || [];
       g.deck.pblack = g.deck.pblack || [];
       for (const p of g.s.players) p.stars = p.stars || 0;
@@ -387,7 +393,11 @@
         this.s.judgeOrder = this.s.judgeOrder.filter((x) => x !== id);
       }
       delete this.s.sittingOut[id];
-      if (this.s.vote) delete this.s.vote.votes[id];
+      if (this.s.vote) {
+        delete this.s.vote.votes[id];
+        for (const k of Object.keys(this.s.vote.votes)) if (this.s.vote.votes[k] === id) delete this.s.vote.votes[k];
+      }
+      if (this.s.ranked && this.s.ranked.includes(id)) this.s.ranked = null; // the Judge picks again
       this.s.players.splice(idx, 1);
       this._bump('{name} left the game', { name: p.name });
 
@@ -401,6 +411,8 @@
         this.s.czarId = null;
         this.s.result = null;
         this.s.vote = null;
+        this.s.ranked = null;
+        this.s.show = null;
         this._bump('Not enough players — back to the lobby');
         return { ok: true };
       }
@@ -413,8 +425,10 @@
         this._checkAllIn();
       } else if (this.s.phase === 'judging' && this.s.judgeOrder.length === 0) {
         this._abortRound(this._nextCzarId(), 'No answers left — new round');
-      } else if (this.s.phase === 'reveal') {
+      } else if (this.s.phase === 'judging') {
+        if (this.s.revealed >= this.s.judgeOrder.length) this._openVote();
         this._checkVotesIn();
+        this._maybeFinish();
       }
       return { ok: true };
     }
@@ -485,6 +499,8 @@
       this.s.judgeOrder = [];
       this.s.result = null;
       this.s.vote = null;
+      this.s.ranked = null;
+      this.s.show = null;
       this.s.black = this._drawBlack();
       this.s.phase = 'playing';
       if (this.s.black == null) {
@@ -564,7 +580,9 @@
       this.s.judgeOrder = shuffle(Object.keys(this.s.submissions));
       this.s.revealed = this.s.settings.revealOneByOne ? 0 : this.s.judgeOrder.length;
       this.s.phase = 'judging';
-      if (this.s.revealed) this._bump('All answers are in — the Judge is choosing');
+      this.s.vote = null;
+      this.s.ranked = null;
+      if (this.s.revealed) this._openVote();
       else this._bump('All answers are in — time to reveal them');
     }
 
@@ -587,7 +605,8 @@
       if (!this.canJudge(byId)) return fail('Only the Judge reveals answers.');
       if (this.s.revealed >= this.s.judgeOrder.length) return fail('All answers are already showing.');
       this.s.revealed++;
-      this._bump();
+      if (this.s.revealed >= this.s.judgeOrder.length) this._openVote();
+      else this._bump();
       return { ok: true };
     }
 
@@ -597,17 +616,34 @@
     }
 
     // slots: answer positions in order of place, e.g. [2, 0, 1] = answer 2 is 1st, answer 0 is 2nd...
+    // The picks stay secret until the crowd vote is over, so nobody's vote is swayed by them.
     pick(byId, slots, now) {
       now = now || Date.now();
       if (this.s.phase !== 'judging') return fail('Not judging right now.');
       if (!this.canJudge(byId)) return fail('Only the Judge picks the winner.');
       if (this.s.revealed < this.s.judgeOrder.length) return fail('Reveal every answer before picking.');
+      if (this.s.ranked) return fail('The Judge already locked in.');
       if (!Array.isArray(slots)) slots = [slots];
       const need = this.places();
       if (slots.length !== need) return fail('Pick a 1st, 2nd and 3rd place.', { n: need });
       if (new Set(slots).size !== slots.length) return fail('Invalid pick.');
       const ranked = slots.map((i) => this.s.judgeOrder[i]);
       if (ranked.some((pid) => !pid || !this.player(pid))) return fail('Invalid pick.');
+      this.s.ranked = ranked;
+      if (this.s.vote && this.s.vote.open) this._bump('The Judge has locked in their picks');
+      this._maybeFinish(now);
+      return { ok: true };
+    }
+
+    _maybeFinish(now) {
+      if (this.s.phase !== 'judging' || !this.s.ranked) return;
+      if (this.s.vote && this.s.vote.open) return;
+      this._finishRound(now || Date.now());
+    }
+
+    // Score the round, hand out stars, then start the results show.
+    _finishRound(now) {
+      const ranked = this.s.ranked;
       const pts = placePoints(this.s.judgeOrder.length);
       const winnerId = ranked[0];
       const w = this.player(winnerId);
@@ -619,6 +655,7 @@
         return {
           playerId: pid,
           name: (this.player(pid) || { name: '?' }).name,
+          emoji: (this.player(pid) || {}).emoji || '',
           cards: this.s.submissions[pid],
           winner: pid === winnerId,
           place: place || 0,
@@ -626,7 +663,29 @@
         };
       });
       entries.sort((a, b) => (a.place || 9) - (b.place || 9));
-      this.s.result = { winnerId, winnerName: w.name, black: this.s.black, entries, crowd: null };
+      // the crowd vote
+      const v = this.s.vote;
+      let crowd = null;
+      if (v) {
+        const counts = {};
+        const voters = {};
+        for (const [voter, target] of Object.entries(v.votes)) {
+          counts[target] = (counts[target] || 0) + 1;
+          const pl = this.player(voter);
+          (voters[target] = voters[target] || []).push(pl ? pl.emoji || '🙂' : '🙂');
+        }
+        const max = Math.max(0, ...Object.values(counts));
+        const winners = max > 0 ? Object.keys(counts).filter((k) => counts[k] === max) : [];
+        crowd = { counts, voters, max, winners: winners.map((id) => ({ id, name: (this.player(id) || { name: '?' }).name })) };
+        // Crowd favorites earn a star. A star buys a whole new hand.
+        for (const id of winners) {
+          const pl = this.player(id);
+          if (!pl) continue;
+          pl.stars = (pl.stars || 0) + 1;
+          pl.crowdWins = (pl.crowdWins || 0) + 1;
+        }
+      }
+      this.s.result = { winnerId, winnerName: w.name, black: this.s.black, entries, crowd };
       for (const pid of Object.keys(this.s.submissions)) this.s.whiteDiscard.push(...this.s.submissions[pid]);
       this.s.submissions = {};
       ranked.forEach((pid, i) => {
@@ -638,21 +697,39 @@
         .map((pid) => this.player(pid))
         .filter((pl) => pl.score >= target)
         .sort((a, b) => b.score - a.score)[0];
-      if (finisher) {
-        this.s.winnerId = finisher.id;
-        this.s.phase = 'gameover';
-        this._bump('{name} wins the game!', { name: finisher.name });
-        return { ok: true };
-      }
+      // 3rd, 2nd, 1st, then the crowd favorite
+      const steps = [];
+      for (let place = ranked.length; place >= 1; place--) steps.push('p' + place);
+      if (crowd) steps.push('crowd');
       this.s.phase = 'reveal';
-      const st = this.s.settings;
-      if (st.vote > 0 && entries.length >= 2) {
-        this.s.vote = { open: true, endsAt: now + st.vote * 1000, votes: {}, nextAt: null };
-        this._bump('The Judge has ranked the answers — now vote for the crowd favorite!');
-      } else {
-        this._bump('{name} wins the round', { name: w.name });
+      this.s.vote = null;
+      this.s.show = { steps, shown: 0, nextAt: now + SHOW.intro, finisherId: finisher ? finisher.id : null, done: false };
+      this._bump('And the results are…');
+    }
+
+    // Move the results show along. Returns true if something changed.
+    _stepShow(now) {
+      const sh = this.s.show;
+      if (!sh || now < sh.nextAt) return false;
+      if (sh.done) {
+        if (sh.finisherId && this.player(sh.finisherId)) {
+          const pl = this.player(sh.finisherId);
+          this.s.winnerId = pl.id;
+          this.s.phase = 'gameover';
+          this.s.show = null;
+          this._bump('{name} wins the game!', { name: pl.name });
+        } else this._advance();
+        return true;
       }
-      return { ok: true };
+      sh.shown++;
+      const step = sh.steps[sh.shown - 1];
+      if (sh.shown >= sh.steps.length) {
+        sh.done = true;
+        sh.nextAt = now + (sh.finisherId ? SHOW.gameover : SHOW.countdown);
+      } else sh.nextAt = now + (step === 'p1' ? SHOW.first : SHOW.place);
+      // the last step after 1st place is the crowd favorite; give 1st place its moment first
+      this._bump();
+      return true;
     }
 
     // ---------- developer tools ----------
@@ -665,26 +742,42 @@
         this.s.winnerId = pl.id;
         this.s.phase = 'gameover';
         this.s.vote = null;
+        this.s.show = null;
         this._bump('{name} wins the game!', { name: pl.name });
       } else this._bump();
       return { ok: true };
     }
 
     // ---------- crowd vote ----------
-    castVote(byId, targetId) {
+    // Opens once every answer is showing. Everyone but the Judge votes while the Judge ranks.
+    _openVote(now) {
+      now = now || Date.now();
+      const st = this.s.settings;
+      if (this.s.vote || !(st.vote > 0) || this.s.judgeOrder.length < 2 || !this._voters().length) {
+        this._bump('All answers are in — the Judge is choosing');
+        this._maybeFinish(now);
+        return;
+      }
+      this.s.vote = { open: true, endsAt: now + st.vote * 1000, votes: {} };
+      this._bump('Crowd vote! Pick your favorite while the Judge decides.');
+    }
+    // slot: the answer's position on screen
+    castVote(byId, slot) {
       const v = this.s.vote;
-      if (this.s.phase !== 'reveal' || !v || !v.open) return fail('Voting is closed.');
+      if (this.s.phase !== 'judging' || !v || !v.open) return fail('Voting is closed.');
       const pl = this.player(byId);
       if (!pl) return fail('Unknown player.');
+      if (byId === this.s.czarId) return fail('The Judge picks the places instead.');
+      const targetId = this.s.judgeOrder[slot];
+      if (!targetId) return fail('Invalid vote.');
       if (byId === targetId) return fail("You can't vote for yourself.");
-      if (!this.s.result.entries.some((e) => e.playerId === targetId)) return fail('Invalid vote.');
       v.votes[byId] = targetId;
       this._bump();
       this._checkVotesIn();
       return { ok: true };
     }
     _voters() {
-      return this.s.players.filter((pl) => pl.connected);
+      return this.s.players.filter((pl) => pl.connected && pl.id !== this.s.czarId);
     }
     _checkVotesIn() {
       const v = this.s.vote;
@@ -693,26 +786,11 @@
       if (voters.length && voters.every((pl) => v.votes[pl.id])) this._closeVote();
     }
     _closeVote(now) {
-      now = now || Date.now();
       const v = this.s.vote;
       if (!v || !v.open) return;
       v.open = false;
-      const counts = {};
-      for (const t of Object.values(v.votes)) counts[t] = (counts[t] || 0) + 1;
-      const max = Math.max(0, ...Object.values(counts));
-      const winners = max > 0 ? Object.keys(counts).filter((k) => counts[k] === max) : [];
-      this.s.result.crowd = { counts, winners: winners.map((id) => ({ id, name: (this.player(id) || { name: '?' }).name })), max };
-      // Crowd favorites earn a star. A star can be spent to swap up to 3 cards.
-      for (const id of winners) {
-        const pl = this.player(id);
-        if (!pl) continue;
-        pl.stars = (pl.stars || 0) + 1;
-        pl.crowdWins = (pl.crowdWins || 0) + 1;
-      }
-      v.nextAt = now + 8000;
-      const rw = this.s.result.winnerName;
-      if (winners.length) this._bump('{name} won the round · Crowd favorite: {names}', { name: rw, names: this.s.result.crowd.winners.map((x) => x.name).join(' & ') });
-      else this._bump('{name} won the round · Nobody voted this time', { name: rw });
+      if (!this.s.ranked) this._bump('Votes are in — waiting for the Judge');
+      this._maybeFinish(now);
     }
     closeVote(byId) {
       if (!this.isHost(byId) && byId !== this.s.czarId) return fail('Only the host can do that.');
@@ -724,14 +802,16 @@
     tick(now) {
       now = now || Date.now();
       const v = this.s.vote;
-      if (this.s.phase !== 'reveal' || !v) return false;
-      if (v.open && now >= v.endsAt) {
+      if (this.s.phase === 'judging' && v && v.open && now >= v.endsAt) {
         this._closeVote(now);
         return true;
       }
-      if (!v.open && v.nextAt && now >= v.nextAt) {
-        this._advance();
-        return true;
+      if (this.s.phase === 'reveal') {
+        if (!this.s.show) {
+          this._advance(); // saved by an older version
+          return true;
+        }
+        return this._stepShow(now);
       }
       return false;
     }
@@ -741,14 +821,17 @@
       this._startRound();
     }
 
+    // Skip the rest of the results show.
     nextRound(byId) {
       if (this.s.phase !== 'reveal') return fail('Not between rounds.');
       if (byId !== this.s.czarId && !this.isHost(byId)) return fail('The Judge or host starts the next round.');
-      if (this.s.vote && this.s.vote.open) {
-        this._closeVote();
-        if (this.s.phase !== 'reveal') return { ok: true };
-      }
-      this._advance();
+      const sh = this.s.show;
+      if (sh) {
+        sh.shown = sh.steps.length;
+        sh.done = true;
+        sh.nextAt = 0;
+        this._stepShow(Date.now());
+      } else this._advance();
       return { ok: true };
     }
 
@@ -803,6 +886,8 @@
       this.s.phase = 'gameover';
       this.s.result = null;
       this.s.vote = null;
+      this.s.ranked = null;
+      this.s.show = null;
       this._bump('Game over');
     }
 
@@ -814,31 +899,54 @@
       const whiteText = (ids) => ids.map((i) => this.deck.white[i]);
       const black = this.blackCard();
       const v = s.vote;
-      // While the crowd vote is open, nobody can see whose answer is whose
-      // (and scores don't move yet), so the vote is about the answers, not the people.
-      const anon = !!(v && v.open && s.phase === 'reveal');
+      const sh = s.phase === 'reveal' ? s.show : null;
+      const shownSteps = sh ? sh.steps.slice(0, sh.shown) : [];
+      // During the results show, points and stars only count once their moment is revealed.
       const roundPts = {};
-      if (anon && s.result) for (const e of s.result.entries) if (e.points) roundPts[e.playerId] = e.points;
+      const hiddenStar = {};
+      if (sh && s.result) {
+        for (const e of s.result.entries) if (e.points && !shownSteps.includes('p' + e.place)) roundPts[e.playerId] = e.points;
+        if (s.result.crowd && !shownSteps.includes('crowd')) for (const w of s.result.crowd.winners) hiddenStar[w.id] = 1;
+      }
       const shownScore = (p) => p.score - (roundPts[p.id] || 0);
-      const result = s.result
-        ? {
-            winnerId: anon ? null : s.result.winnerId,
-            winnerName: anon ? '' : s.result.winnerName,
-            anonymous: anon,
-            black: this.deck.black[s.result.black],
-            entries: s.result.entries.map((e) => ({
-              // the id is still needed to vote; the app never shows it while anonymous
-              playerId: e.playerId,
-              name: anon ? '' : e.name,
-              mine: !!(me && me.id === e.playerId),
-              cards: whiteText(e.cards),
-              winner: e.winner,
-              place: e.place || (e.winner ? 1 : 0),
-              points: e.points != null ? e.points : e.winner ? 1 : 0,
-            })),
-            crowd: s.result.crowd,
-          }
-        : null;
+      const shownStars = (p) => (p.stars || 0) - (hiddenStar[p.id] || 0);
+      const entryView = (e) => ({ playerId: e.playerId, name: e.name, emoji: e.emoji || '', cards: whiteText(e.cards), place: e.place, points: e.points });
+      const show =
+        sh && s.result
+          ? {
+              black: this.deck.black[s.result.black],
+              total: sh.steps.length,
+              shown: sh.shown,
+              done: sh.done,
+              final: !!sh.finisherId,
+              nextIn: sh.done ? Math.max(0, sh.nextAt - now) : 0,
+              items: shownSteps.map((st) => {
+                if (st === 'crowd') {
+                  const c = s.result.crowd;
+                  return {
+                    kind: 'crowd',
+                    winners: c.winners.map((w) => {
+                      const e = s.result.entries.find((x) => x.playerId === w.id);
+                      return Object.assign(e ? entryView(e) : { playerId: w.id, name: w.name, cards: [] }, { voters: c.voters[w.id] || [] });
+                    }),
+                  };
+                }
+                const e = s.result.entries.find((x) => x.place === +st.slice(1));
+                return Object.assign({ kind: 'place' }, entryView(e));
+              }),
+            }
+          : null;
+      const result =
+        s.result && s.phase === 'gameover'
+          ? {
+              winnerId: s.result.winnerId,
+              winnerName: s.result.winnerName,
+              black: this.deck.black[s.result.black],
+              entries: s.result.entries.map((e) => Object.assign(entryView(e), { winner: e.winner })),
+              crowd: s.result.crowd,
+            }
+          : null;
+      const judging = s.phase === 'judging';
       return {
         v: s.version,
         phase: s.phase,
@@ -858,7 +966,7 @@
           name: p.name,
           emoji: p.emoji || '',
           score: shownScore(p),
-          stars: p.stars || 0,
+          stars: shownStars(p),
           crowdWins: p.crowdWins || 0,
           bot: !!p.bot,
           connected: p.connected,
@@ -873,23 +981,22 @@
           s.phase === 'judging' ? s.judgeOrder.map((pid, i) => (i < s.revealed ? whiteText(s.submissions[pid]) : null)) : null,
         revealed: s.phase === 'judging' ? s.revealed : 0,
         hostIsDisplay: !!s.hostIsDisplay,
+        // The crowd vote: no running tally, so nobody is swayed. Results come out in the show.
         vote:
-          v && s.phase === 'reveal'
+          v && judging
             ? {
                 open: v.open,
                 remaining: v.open ? Math.max(0, v.endsAt - now) : 0,
-                nextIn: !v.open && v.nextAt ? Math.max(0, v.nextAt - now) : 0,
                 voted: Object.keys(v.votes).length,
-                // who voted for which answer, shown as the voters' emojis
-                tally: Object.entries(v.votes).reduce((acc, [voter, target]) => {
-                  const pl = this.player(voter);
-                  (acc[target] = acc[target] || []).push(pl ? pl.emoji || '🙂' : '🙂');
-                  return acc;
-                }, {}),
                 voters: this._voters().length,
-                myVote: me ? v.votes[me.id] || null : null,
+                myVote: me && v.votes[me.id] ? s.judgeOrder.indexOf(v.votes[me.id]) : null,
               }
             : null,
+        myAnswer: judging && me ? s.judgeOrder.indexOf(me.id) : -1,
+        judgeLocked: judging && !!s.ranked,
+        // only the Judge sees their own picks before the show
+        myRanking: judging && s.ranked && me && this.canJudge(me.id) ? s.ranked.map((pid) => s.judgeOrder.indexOf(pid)) : null,
+        show,
         result,
         winner: s.phase === 'gameover' && s.winnerId ? (this.player(s.winnerId) || {}).name : null,
         me: me
@@ -898,7 +1005,7 @@
               name: me.name,
               emoji: me.emoji || '',
               score: shownScore(me),
-              stars: me.stars || 0,
+              stars: shownStars(me),
               hand: me.hand.map((i) => ({ id: i, text: this.deck.white[i] })),
               played: s.submissions[me.id] ? whiteText(s.submissions[me.id]) : null,
               sittingOut: !!s.sittingOut[me.id],

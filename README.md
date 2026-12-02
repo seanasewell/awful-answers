@@ -76,7 +76,8 @@ Everything else is a fixed rule:
 - **Late joiners:** People who join mid-game start level with whoever is in last place.
 - **Reveals:** the Judge always reveals answers one at a time.
 - **One answer per black card:** there are no Pick 2 / Pick 3 cards.
-- **Crowd vote:** 20 seconds after every round. Answers stay anonymous (and scores don't move) until voting ends, so people vote for the answer, not the person. Each answer fills up with the emojis of whoever voted for it. Everyone picks a unique emoji when they join. The crowd favorite earns a ⭐ (ties all earn one) but no points. **Spend a ⭐ any round to swap your whole hand for 10 brand-new cards.** Tap "Use a star for a brand-new hand".
+- **Crowd vote:** once every answer is revealed, everyone except the Judge has 20 seconds to vote for their favorite while the Judge secretly ranks 🥇🥈🥉. Nobody sees a running tally or the Judge's picks, so nobody is swayed. Everyone picks a unique emoji when they join. The crowd favorite earns a ⭐ (ties all earn one) but no points. **Spend a ⭐ any round to swap your whole hand for 10 brand-new cards.** Tap "Use a star for a brand-new hand".
+- **The results show:** when the Judge has locked in and the vote is over, the results come out one at a time on the TV and every phone: 🥉 3rd place, 🥈 2nd, then 🥇 1st front and center, then the ⭐ crowd favorite with the emojis of everyone who voted for it. Each shows the medal, the player's name and their card, and scores tick up as each place is revealed. Then "Next round starts in 10" counts down. The Judge or host can skip ahead.
 
 
 **Language:** the picker in the top-right corner of the TV screen, next to Menu, sets the language for the screen and the cards. If you switch during a game, the cards change when the next game starts. Players pick their own language on the join page. To add another language, translate the list in `js/i18n.js` and add a deck file like `js/cards_es.js`.
