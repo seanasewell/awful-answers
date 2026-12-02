@@ -6,7 +6,7 @@ A Cards Against Humanity–style party game you can play on your phones from a G
 
 - No server or account needed. The host's browser runs the game, and players connect to it directly (WebRTC via [PeerJS](https://peerjs.com)).
 - There's no player limit. People can join before the game starts or partway through.
-- The Czar awards 🥇🥈🥉 places each round (3, 2 and 1 points), and the first to the target score wins.
+- The Judge awards 🥇🥈🥉 places each round (3, 2 and 1 points), and the first to the target score wins.
 - If someone's phone sleeps or they refresh, they reconnect automatically with their hand and points.
 - If the host refreshes, the game is restored from their browser.
 - **English deck:** 695 white and 216 black cards, plus name cards. **Spanish deck:** 157 white and 62 black cards. The host can add custom cards in the lobby.
@@ -37,7 +37,7 @@ A Cards Against Humanity–style party game you can play on your phones from a G
 3. When at least 3 people are in, tap **Start game**, either on the laptop or on the phone of the first person who joined (they get host controls).
 4. **Keep the laptop's game screen open.** That screen runs the game, and if it goes to sleep the game pauses until it's back.
 
-Latecomers can join any time with the same link or the QR code in the ☰ menu. They're dealt 10 cards and join the Card Czar rotation.
+Latecomers can join any time with the same link or the QR code in the ☰ menu. They're dealt 10 cards and join the Judge rotation.
 
 ## Playing with a TV
 
@@ -53,7 +53,7 @@ You can show the game on a TV while everyone plays on their phones.
 
 The TV shows the big QR code, the black card, who has played, the answers and the scoreboard. When the laptop is running the game, nobody's hand is on it, and the first player to join gets host controls on their phone. You can also start, skip and go to the next round from the laptop.
 
-**One answer at a time:** once everyone has played, the Card Czar taps **Reveal** on their phone. Each answer flips over on the TV and is shown inside the black card, so the Czar can read it out. After the last one, the Czar picks a winner. The host can turn this off in the lobby settings.
+**One answer at a time:** once everyone has played, the Judge taps **Reveal** on their phone. Each answer flips over on the TV and is shown inside the black card, so the Judge can read it out. After the last one, the Judge picks a winner. The host can turn this off in the lobby settings.
 
 **Already playing on phones?** Open the ☰ menu, copy the **Put it on a TV** link, and open it on the laptop or TV. It joins as a viewer and isn't counted as a player.
 
@@ -83,7 +83,7 @@ Everything else is a fixed rule:
   - 12 for 11 or more
 
   People who join mid-game start level with whoever is in last place.
-- **Reveals:** the Czar always reveals answers one at a time.
+- **Reveals:** the Judge always reveals answers one at a time.
 - **One answer per black card:** there are no Pick 2 / Pick 3 cards.
 - **Crowd vote:** 20 seconds after every round. The crowd favorite earns a ⭐ (ties all earn one) but no points. **Spend a ⭐ any round to swap your whole hand for 10 brand-new cards.** Tap "Use a star for a brand-new hand".
 - **Sound effects:** answers with certain words make a sound when revealed.
@@ -91,7 +91,7 @@ Everything else is a fixed rule:
   - Explosion, police siren, cash register, dog bark, bees
   - Goose/clown honk, snore, boing, rimshot (jokes), sad trombone (death, crying)
 
-  If a TV screen is in the game, only the TV plays sounds. Otherwise the Card Czar's phone does. To add trigger words, edit the list at the top of `js/sounds.js`.
+  If a TV screen is in the game, only the TV plays sounds. Otherwise the Judge's phone does. To add trigger words, edit the list at the top of `js/sounds.js`.
 
 **Sit out for a new hand:** any player can tap "Hate your hand? Sit out this round". They skip playing that round and get 10 brand-new cards.
 
@@ -111,26 +111,26 @@ To write your own, add them to the `personalWhite` / `personalBlack` lists in `j
 ## Rules (standard)
 
 - Everyone holds 10 white cards.
-- Each round, one player is the **Card Czar**. The Czar reads the black card out loud and doesn't play.
+- Each round, one player is the **Judge**. The Judge reads the black card out loud and doesn't play.
 - Everyone else plays one white card.
-- Once everyone has played, the Czar reveals the answers one at a time (no names) and reads each one out.
-- The Czar ranks the answers, and each place earns points:
+- Once everyone has played, the Judge reveals the answers one at a time (no names) and reads each one out.
+- The Judge ranks the answers, and each place earns points:
   - 🥇 1st place: 3 points
   - 🥈 2nd place: 2 points
   - 🥉 3rd place: 1 point
 
   With only two answers (like a 3-player game), it's 🥇 2 and 🥈 1.
-- Hands refill to 10 and the Czar role passes to the next player.
+- Hands refill to 10 and the Judge role passes to the next player.
 - The first player to reach the target score wins.
 
 
 **Host controls:**
 - **Stop waiting — judge now** if someone has wandered off.
-- **Skip round** if the Czar is asleep. Played cards go back to their owners.
+- **Skip round** if the Judge is asleep. Played cards go back to their owners.
 - **Remove a player** with the × next to their name.
 - **End game** to finish early. The leader wins.
-- If the Czar goes offline during judging, the host can pick for them.
-- Before anyone plays, the Czar can swap a black card they don't like.
+- If the Judge goes offline during judging, the host can pick for them.
+- Before anyone plays, the Judge can swap a black card they don't like.
 
 ## Adding cards
 
@@ -146,7 +146,7 @@ Change `GAME_NAME` at the top of `js/app.js` and the `<title>` in `index.html`.
 
 While you're testing, the screen that starts the game (the TV/laptop) shows a 🛠 **Dev** button in the bottom-left corner. Players' phones never see it. To remove the dev tools when you're done, open `js/app.js`, find `const DEV = true;` and change it to `const DEV = false;`.
 
-- **Bot players:** add 1, 3 or 8 bots (🤖 Karen, Chad, Gary…) or remove them all. Bots play cards, judge as Card Czar, rank answers and vote by themselves.
+- **Bot players:** add 1, 3 or 8 bots (🤖 Karen, Chad, Gary…) or remove them all. Bots play cards, judge as Judge, rank answers and vote by themselves.
 - **Speed:** slow, normal, fast or instant. You can also turn auto-play off and press **Bots act now** to step through a round.
 - **End vote timer:** skip the crowd-vote countdown.
 - **Give points:** pick any player and give them −1, +1 or +3 points, or make them win. Use it to test the end screen.

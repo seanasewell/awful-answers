@@ -343,3 +343,32 @@ button.result { width: 100%; text-align: left; font: inherit; color: inherit; bo
 /* Language picker sits in the top-right corner of the screen on the start and join pages */
 .welcome .langrow { position: fixed; top: calc(14px + env(safe-area-inset-top)); right: 16px; z-index: 30; }
 .welcome { padding-top: 3.5rem; }
+
+/* ---------- TV lobby + side panel layout ---------- */
+.tv-logo { display: flex; justify-content: flex-start; }
+.tv-logo .logo { padding: 0 0 .5vw; }
+.tv-logo .card.black.big { width: clamp(260px, 24vw, 460px); max-width: none; min-height: 0; margin: 0; padding: 1.6vw 1.6vw 3vw; }
+.tv-logo .card.black.big .txt { font-size: clamp(30px, 2.8vw, 60px); }
+.tv-logo .card.black.big .foot { left: 1.6vw; bottom: 1.1vw; }
+.tv-logo .card.black.big .foot .mark { font-size: clamp(13px, 1.05vw, 22px); }
+.tv-linkrow { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin: .4vw 0; }
+.tv-linkrow .fine { font-size: clamp(13px, 1.2vw, 28px); }
+.tv-side { background: none; padding: 0; }
+.tv-menurow { display: flex; justify-content: flex-end; margin-bottom: .8vw; }
+.tv-menurow .tv-menu { margin: 0; }
+.tv-panel { background: var(--panel); border-radius: var(--r); padding: 1.5vw; }
+.menu-code { display: flex; flex-direction: column; gap: .2rem; margin: .9rem 0 .4rem; }
+.menu-code b { font-size: 1.8rem; letter-spacing: .15em; }
+.rules .rule-line { color: var(--text); margin: .15rem 0; }
+.menu-code { margin-bottom: 1.2rem; }
+.sheet h2 { margin-top: 1rem; }
+
+/* ---------- emoji picker ---------- */
+.emojis { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: .35rem; max-height: 150px; overflow-y: auto; padding: .15rem; }
+.emo { background: #000; border: 2px solid var(--line); border-radius: 10px; font-size: 1.4rem; line-height: 1; padding: .45rem 0; cursor: pointer; }
+.emo.sel { border-color: #fff; background: #222; box-shadow: 0 0 0 2px #fff; }
+.emo-in { font-style: normal; }
+
+/* ---------- TV lobby: players left-aligned ---------- */
+.tv-lobby h2 { text-align: left; }
+.tv-lobby .tv-players { justify-content: flex-start; }

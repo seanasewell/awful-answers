@@ -4,7 +4,7 @@
  * Pure logic, no networking or DOM, so it can be tested in Node too.
  *
  * Standard rules:
- *  - Everyone holds 10 white cards. The Card Czar rotates every round and does not play.
+ *  - Everyone holds 10 white cards. The Judge rotates every round and does not play.
  *  - Everyone else plays the number of white cards the black card asks for.
  *  - "Draw 2, Pick 3" cards: every non-czar player draws 2 extra cards before playing.
  *  - Czar reveals the answers (one at a time by default) and picks a favorite: 1 point.
@@ -322,12 +322,14 @@
     }
 
     // ---------- players ----------
-    join(name, token) {
+    join(name, token, emoji) {
       name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 20);
+      emoji = String(emoji || '').trim().slice(0, 8);
       if (token) {
         const existing = this.s.players.find((p) => p.token === token);
         if (existing) {
           existing.connected = true;
+          if (emoji) existing.emoji = emoji;
           this._bump();
           return { ok: true, player: existing, rejoined: true };
         }
@@ -339,6 +341,7 @@
           // Lost their phone/browser storage — let them reclaim their seat by name.
           same.connected = true;
           if (token) same.token = token;
+          if (emoji) same.emoji = emoji;
           this._bump('{name} reconnected', { name: same.name });
           return { ok: true, player: same, rejoined: true };
         }
@@ -348,6 +351,7 @@
         id: uid(),
         token: token || uid(),
         name,
+        emoji: emoji || '',
         score: 0,
         stars: 0,
         hand: [],
@@ -410,7 +414,7 @@
 
       if (wasCzar) {
         const next = this.s.players[idx % Math.max(1, this.s.players.length)];
-        if (midRound) this._abortRound(next ? next.id : null, '{name} (the Card Czar) left — new round', { name: p.name });
+        if (midRound) this._abortRound(next ? next.id : null, '{name} (the Judge) left — new round', { name: p.name });
         else this.s.czarId = next ? next.id : null;
       } else if (this.s.phase === 'playing') {
         this._checkAllIn();
@@ -498,7 +502,7 @@
       }
       const czar = this.player(this.s.czarId);
       if (k) this._bump(k, p);
-      else this._bump('Round {n} — {name} is the Card Czar', { n: this.s.round, name: czar ? czar.name : '?' });
+      else this._bump('Round {n} — {name} is the Judge', { n: this.s.round, name: czar ? czar.name : '?' });
     }
 
     _returnSubmissions() {
@@ -526,7 +530,7 @@
 
     submit(byId, cardIds) {
       if (this.s.phase !== 'playing') return fail("It's not time to play cards.");
-      if (byId === this.s.czarId) return fail("The Card Czar doesn't play this round.");
+      if (byId === this.s.czarId) return fail("The Judge doesn't play this round.");
       const pl = this.player(byId);
       if (!pl) return fail('Unknown player.');
       if (this.s.sittingOut[byId]) return fail("You're sitting out this round.");
@@ -558,7 +562,7 @@
       const pl = this.player(byId);
       if (!pl) return fail('Unknown player.');
       if (this.s.phase !== 'playing') return fail('You can only do that while cards are being played.');
-      if (byId === this.s.czarId) return fail("The Card Czar doesn't play this round.");
+      if (byId === this.s.czarId) return fail("The Judge doesn't play this round.");
       if (this.s.submissions[byId]) return fail('You already played this round.');
       if (this.s.sittingOut[byId]) return fail("You're sitting out this round.");
       this.s.sittingOut[byId] = true;
@@ -582,7 +586,7 @@
       this.s.judgeOrder = shuffle(Object.keys(this.s.submissions));
       this.s.revealed = this.s.settings.revealOneByOne ? 0 : this.s.judgeOrder.length;
       this.s.phase = 'judging';
-      if (this.s.revealed) this._bump('All answers are in — the Card Czar is choosing');
+      if (this.s.revealed) this._bump('All answers are in — the Judge is choosing');
       else this._bump('All answers are in — time to reveal them');
     }
 
@@ -602,7 +606,7 @@
 
     revealNext(byId) {
       if (this.s.phase !== 'judging') return fail('Not judging right now.');
-      if (!this.canJudge(byId)) return fail('Only the Card Czar reveals answers.');
+      if (!this.canJudge(byId)) return fail('Only the Judge reveals answers.');
       if (this.s.revealed >= this.s.judgeOrder.length) return fail('All answers are already showing.');
       this.s.revealed++;
       this._bump();
@@ -618,7 +622,7 @@
     pick(byId, slots, now) {
       now = now || Date.now();
       if (this.s.phase !== 'judging') return fail('Not judging right now.');
-      if (!this.canJudge(byId)) return fail('Only the Card Czar picks the winner.');
+      if (!this.canJudge(byId)) return fail('Only the Judge picks the winner.');
       if (this.s.revealed < this.s.judgeOrder.length) return fail('Reveal every answer before picking.');
       if (!Array.isArray(slots)) slots = [slots];
       const need = this.places();
@@ -760,7 +764,7 @@
 
     nextRound(byId) {
       if (this.s.phase !== 'reveal') return fail('Not between rounds.');
-      if (byId !== this.s.czarId && !this.isHost(byId)) return fail('The Card Czar or host starts the next round.');
+      if (byId !== this.s.czarId && !this.isHost(byId)) return fail('The Judge or host starts the next round.');
       if (this.s.vote && this.s.vote.open) {
         this._closeVote();
         if (this.s.phase !== 'reveal') return { ok: true };
@@ -772,13 +776,13 @@
     skipRound(byId) {
       if (!this.isHost(byId)) return fail('Only the host can skip.');
       if (this.s.phase !== 'playing' && this.s.phase !== 'judging') return fail('Nothing to skip.');
-      this._abortRound(this._nextCzarId(), 'Round skipped — next Card Czar');
+      this._abortRound(this._nextCzarId(), 'Round skipped — next Judge');
       return { ok: true };
     }
 
     redrawBlack(byId) {
       if (this.s.phase !== 'playing') return fail('Too late.');
-      if (byId !== this.s.czarId && !this.isHost(byId)) return fail('Only the Card Czar can do that.');
+      if (byId !== this.s.czarId && !this.isHost(byId)) return fail('Only the Judge can do that.');
       if (Object.keys(this.s.submissions).length) return fail('Someone already played a card.');
       const out = Object.assign({}, this.s.sittingOut);
       this.s.blackDiscard.push(this.s.black);
@@ -864,6 +868,7 @@
         players: s.players.map((p) => ({
           id: p.id,
           name: p.name,
+          emoji: p.emoji || '',
           score: p.score,
           stars: p.stars || 0,
           crowdWins: p.crowdWins || 0,
@@ -897,6 +902,7 @@
           ? {
               id: me.id,
               name: me.name,
+              emoji: me.emoji || '',
               score: me.score,
               stars: me.stars || 0,
               hand: me.hand.map((i) => ({ id: i, text: this.deck.white[i] })),

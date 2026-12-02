@@ -20,11 +20,16 @@
     del(k) { try { store.removeItem(k); } catch (e) {} },
   };
 
+  // Emojis players can pick to show next to their name
+  const EMOJIS = ['😈', '😎', '🤠', '🥸', '🤡', '👽', '👻', '💀', '🦄', '🐸', '🐷', '🐵', '🦊', '🐼', '🐯', '🦁', '🐔', '🐙', '🦖', '🦩', '🐶', '🐱', '🐍', '🦝', '🌮', '🍕', '🌶️', '🔥', '💩', '🍺', '🍷', '🎸', '👑', '🧠', '💅', '🥑', '🍩', '🎃', '⚡', '🌈'];
+  const randomEmoji = () => EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
+
   const A = {
     screen: 'home', // home | join | connecting | game
     mode: null, // host | client
     code: null,
     name: LS.get('aa-name') || '',
+    emoji: LS.get('aa-emoji') || randomEmoji(),
     view: null,
     net: null,
     game: null,
@@ -115,7 +120,7 @@
       if (name) {
         A.name = name;
         LS.set('aa-name', name);
-        const r = A.game.join(name);
+        const r = A.game.join(name, null, A.emoji);
         if (r.ok) A.game.setConnected(r.player.id, false);
       }
     } else {
@@ -232,7 +237,7 @@
       return;
     }
     if (m.t === 'hello') {
-      const r = A.game.join(m.name, m.token);
+      const r = A.game.join(m.name, m.token, m.emoji);
       if (!r.ok) {
         A.net.send(cid, { t: 'error', error: r.error, fatal: true });
         return;
@@ -342,7 +347,7 @@
       const used = new Set(g.s.players.map((p) => p.name.toLowerCase()));
       let name = BOT_NAMES.find((x) => !used.has(x.toLowerCase())) || 'Bot ' + (g.s.players.length + 1);
       while (used.has(name.toLowerCase())) name += '2';
-      const r = g.join(name);
+      const r = g.join(name, null, randomEmoji());
       if (r.ok) r.player.bot = true;
     }
     changed();
@@ -444,7 +449,7 @@
           A.net.send({ t: 'hello', display: true });
         } else {
           const tok = LS.get('aa-token-' + A.code);
-          A.net.send({ t: 'hello', name: A.name, token: tok && tok.token });
+          A.net.send({ t: 'hello', name: A.name, emoji: A.emoji, token: tok && tok.token });
         }
         refresh();
       },
@@ -531,7 +536,7 @@
   }
 
   // ---------------- sounds ----------------
-  // Who makes noise: with a TV in the room, only the TV. Otherwise the Card Czar's phone.
+  // Who makes noise: with a TV in the room, only the TV. Otherwise the Judge's phone.
   function soundsHere(v) {
     const mode = (v.settings && v.settings.sounds) || 'auto';
     if (mode === 'off') return false;
@@ -684,6 +689,7 @@
       <div class="layout"><main class="main"><section id="stage" class="stage"></section><section id="play" class="play"></section></main>
       <aside id="side" class="side"></aside></div><div id="sheet"></div>`;
     refresh();
+    requestAnimationFrame(autosizeSelects);
     const n = $('#name');
     if (n && !n.value) n.focus();
   }
@@ -697,7 +703,28 @@
     }
   }
 
+  // Size each dropdown to the option that's showing, instead of the longest option.
+  let measureCtx = null;
+  function autosizeSelects() {
+    measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
+    document.querySelectorAll('select').forEach((el) => {
+      if (el.closest('.devrow')) return; // dev panel dropdowns stay full width
+      const cs = getComputedStyle(el);
+      measureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const opt = el.options[el.selectedIndex];
+      const text = opt ? opt.text : '';
+      const w =
+        measureCtx.measureText(text).width +
+        parseFloat(cs.paddingLeft) +
+        parseFloat(cs.paddingRight) +
+        parseFloat(cs.borderLeftWidth) +
+        parseFloat(cs.borderRightWidth);
+      el.style.width = Math.ceil(w + 2) + 'px';
+    });
+  }
+
   function refresh() {
+    requestAnimationFrame(autosizeSelects);
     patch('dev', devHTML());
     patch('devstat', devStat());
     if (A.screen === 'connecting') return patch('connmsg', connMsg());
@@ -726,10 +753,28 @@
     )}</span></div></div></div>`;
   }
 
+  function emojiPicker() {
+    return `<label class="lbl">${t('Pick your emoji')}</label>
+      <div class="emojis">${EMOJIS.map(
+        (e) => `<button class="emo${e === A.emoji ? ' sel' : ''}" data-a="emoji" data-e="${e}" aria-label="${e}">${e}</button>`
+      ).join('')}</div>`;
+  }
+
+  // A player's emoji + name, ready to drop into the page
+  function who(p) {
+    if (!p) return '?';
+    return `${p.emoji ? `<span class="emo-in">${p.emoji}</span> ` : ''}${esc(p.name)}`;
+  }
+  function whoId(id, fallbackName) {
+    const p = A.view && A.view.players.find((x) => x.id === id);
+    return p ? who(p) : esc(fallbackName || '?');
+  }
+
   function homeHTML() {
     return `<div class="welcome"><div class="langrow">${langPicker()}</div>${logoHTML()}
       <label class="lbl">${t('Your name')}</label>
       <input id="name" class="inp" maxlength="20" autocomplete="nickname" placeholder="${t('e.g. Sam')}" value="${esc(A.name)}">
+      ${emojiPicker()}
       <button class="btn primary wide" data-a="create-tv">${t('Start a new game')}</button>
     </div>`;
   }
@@ -740,6 +785,7 @@
       ${A.error ? `<div class="err">${esc(A.error)}</div>` : ''}
       <label class="lbl">${t('Your name')}</label>
       <input id="name" class="inp" maxlength="20" autocomplete="nickname" placeholder="${t('e.g. Sam')}" value="${esc(A.name)}">
+      ${emojiPicker()}
       <button class="btn primary wide" data-a="join">${t('Join game')}</button>
       <button class="btn ghost wide" data-a="join-tv">&#128250; ${t('Show this game on this screen as the TV')}</button>
       <button class="btn ghost wide" data-a="home">${t('Start my own game instead')}</button>
@@ -766,7 +812,7 @@
     return `<div class="brand">${GAME_NAME}</div>
       <div class="room">${t('Room')} <b>${esc(A.code)}</b></div>
       <div class="spacer"></div>
-      ${me ? `<div class="mine"><span class="nm">${esc(me.name)}</span><span class="pts">${t('{n} of {L} pts', { n: me.score, L: v.target })}</span></div>` : ''}
+      ${me ? `<div class="mine"><span class="nm">${who(me)}</span><span class="pts">${t('{n} of {L} pts', { n: me.score, L: v.target })}</span></div>` : ''}
       <button class="btn small scoresbtn" data-a="sheet" data-s="scores">${t('Scores')}</button>
       <button class="btn small" data-a="sheet" data-s="menu" aria-label="${t('Menu')}">&#9776;</button>`;
   }
@@ -800,7 +846,7 @@
     }
     if (v.phase === 'reveal') {
       const r = v.result;
-      return `<div class="status win">&#127942; ${t('{name} wins the round!', { name: `<b>${esc(r.winnerName)}</b>` })}</div>
+      return `<div class="status win">&#127942; ${t('{name} wins the round!', { name: `<b>${whoId(r.winnerId, r.winnerName)}</b>` })}</div>
         <div class="center">${blackCardHTML(r.black, winningCards(r))}</div>`;
     }
     let fills = null;
@@ -816,14 +862,14 @@
     const v = A.view;
     const me = v.me || {};
     const cz = czar();
-    const czName = `<b>${esc(cz ? cz.name : '?')}</b>`;
+    const czName = `<b>${cz ? who(cz) : '?'}</b>`;
     const prog = `${v.submittedCount}/${v.eligibleCount}`;
     if (v.phase === 'playing') {
-      if (me.isCzar) return t("You're the Card Czar. Read the card out loud. Waiting for answers ({prog}).", { prog });
+      if (me.isCzar) return t("You're the Judge. Read the card out loud. Waiting for answers ({prog}).", { prog });
       if (me.sittingOut) return t("You're sitting out this round with a fresh hand. Waiting for others ({prog}).", { prog });
       if (me.played) return t('Your answer is in. Waiting for others ({prog}).', { prog });
       const n = v.black.pick;
-      return n > 1 ? t('{czar} is the Card Czar. Pick {n} cards in order.', { czar: czName, n }) : t('{czar} is the Card Czar. Pick 1 card.', { czar: czName });
+      return n > 1 ? t('{czar} is the Judge. Pick {n} cards in order.', { czar: czName, n }) : t('{czar} is the Judge. Pick 1 card.', { czar: czName });
     }
     if (v.phase === 'judging') {
       const n = v.answers.length;
@@ -854,14 +900,16 @@
     const langs = v.langs.map((l) => [l.id, l.name]);
     return `<div class="panel">
         <h3>${t('Game settings')}</h3>
-        <label class="setting">${t('How dirty?')} ${sel('level', levels, st.level)}</label>
+        <label class="setting">${t('How crass?')} ${sel('level', levels, st.level)}</label>
         <label class="setting">${t('Card language')} ${sel('lang', langs, st.lang)}</label>
         <label class="setting">${t("Players' names on cards")} ${sel('personal', [['off', t('Off')], ['some', t('A sprinkle')], ['lots', t('Lots')]], st.personal)}</label>
         <div class="rules">
           <h3>${t('How it works')}</h3>
-          <p>${t('The Card Czar reveals the answers one at a time, then ranks them: 🥇 1st gets 3 points, 🥈 2nd gets 2, 🥉 3rd gets 1. With only two answers it’s 2 and 1.')}</p>
-          <p>${t('First to {n} points wins. That target is set for the size of your group.', { n: v.target })}</p>
-          <p>${t('After each round, everyone has 20 seconds to vote for the crowd favorite. Winning earns a ⭐, which you can spend on a brand-new hand.')}</p>
+          <p>${t('The Judge reveals the answers one at a time, then picks the best ones:')}</p>
+          <p class="rule-line"><b>${t('4+ players:')}</b> ${t('🥇 1st gets 3 points, 🥈 2nd gets 2, 🥉 3rd gets 1')}</p>
+          <p class="rule-line"><b>${t('3 players:')}</b> ${t('🥇 1st gets 2 points, 🥈 2nd gets 1')}</p>
+          <p>${t('The game ends when someone reaches the target number of points. The size of your group decides how many points it takes to win.')}</p>
+          <p>${t('After each round, everyone has 20 seconds to vote for the crowd favorite. Winning earns a ⭐, which you can spend on a brand-new hand if yours sucks.')}</p>
         </div>
       </div>`;
   }
@@ -902,7 +950,7 @@
         const medal = ['', '&#129351;', '&#129352;', '&#129353;'];
         const pts = e.points ? `<span class="ptsbadge">+${e.points}</span>` : '';
         return `<${tag} class="result${e.winner ? ' won' : ''}${e.place ? ' p' + e.place : ''}${chosen ? ' voted' : ''}${canVote && !mine ? ' votable' : ''}">
-          <div class="who">${e.place ? medal[e.place] + ' ' : ''}${esc(e.name)}${star ? ' &#11088;' : ''} ${pts}</div>
+          <div class="who">${e.place ? medal[e.place] + ' ' : ''}${whoId(e.playerId, e.name)}${star ? ' &#11088;' : ''} ${pts}</div>
           <div class="what">${e.cards.map(esc).join(' <span class="sep">/</span> ')}</div>
           ${n ? `<div class="votes">${t('{n} vote(s)', { n })}</div>` : ''}
           ${chosen ? `<div class="votes">${t('your vote')}</div>` : ''}
@@ -922,8 +970,8 @@
         b: vote.voters,
       })}</span></div>`;
     const c = v.result && v.result.crowd;
-    const who = c && c.winners.length ? c.winners.map((w) => esc(w.name)).join(' & ') : null;
-    return `<div class="votebar done">${who ? '&#11088; ' + t('Crowd favorite: {names}', { names: `<b>${who}</b>` }) : t('Nobody voted this time')}
+    const winNames = c && c.winners.length ? c.winners.map((w) => whoId(w.id, w.name)).join(' & ') : null;
+    return `<div class="votebar done">${winNames ? '&#11088; ' + t('Crowd favorite: {names}', { names: `<b>${winNames}</b>` }) : t('Nobody voted this time')}
       ${A.nextDeadline ? `<span class="fine">${t('Next round in {s}s', { s: cd('next') })}</span>` : ''}</div>`;
   }
 
@@ -938,7 +986,7 @@
       const list = v.players
         .map(
           (p) =>
-            `<li class="${p.connected ? '' : 'off'}">${esc(p.name)}${p.bot ? ' &#129302;' : ''}${p.isHost ? ` <i class="tag">${t('host')}</i>` : ''}${
+            `<li class="${p.connected ? '' : 'off'}">${who(p)}${p.bot ? ' &#129302;' : ''}${p.isHost ? ` <i class="tag">${t('host')}</i>` : ''}${
               p.id === me.id ? ` <i class="tag you">${t('you')}</i>` : ''
             }${isHost && !p.isHost ? `<button class="x" data-a="kick" data-id="${p.id}" aria-label="${t('Remove')}">&times;</button>` : ''}</li>`
         )
@@ -1008,7 +1056,7 @@
         })
         .join('')}</div>`;
       if (canPick) {
-        if (!me.isCzar) html = `<p class="fine center">${t('The Card Czar is offline — as host, you can judge for them.')}</p>` + html;
+        if (!me.isCzar) html = `<p class="fine center">${t('The Judge is offline — as host, you can judge for them.')}</p>` + html;
         const need = v.places;
         const nextPlace = A.rank.length + 1;
         const labels = ['', t('1st place'), t('2nd place'), t('3rd place')];
@@ -1035,7 +1083,7 @@
         html += `<div class="dock"><button class="btn ${voting ? 'ghost' : 'primary'} wide" data-a="next">${
           voting ? t('Skip voting — next round') : t('Next round')
         }</button></div>`;
-      else if (!v.vote) html += `<p class="waiting">${t('Waiting for {name} to start the next round…', { name: `<b>${esc(cz ? cz.name : t('the Card Czar'))}</b>` })}</p>`;
+      else if (!v.vote) html += `<p class="waiting">${t('Waiting for {name} to start the next round…', { name: `<b>${esc(cz ? cz.name : t('the Judge'))}</b>` })}</p>`;
       html += `<h3 class="sub">${t('Scores')}</h3>` + scoreListHTML(false);
       return html;
     }
@@ -1057,8 +1105,8 @@
     const v = A.view;
     const max = Math.max(0, ...v.players.map((p) => p.crowdWins || 0));
     if (!max) return '';
-    const who = v.players.filter((p) => p.crowdWins === max).map((p) => esc(p.name)).join(' & ');
-    return `<div class="votebar done">&#11088; ${t('Crowd favorite of the game: {names} ({n} stars)', { names: `<b>${who}</b>`, n: max })}</div>`;
+    const favNames = v.players.filter((p) => p.crowdWins === max).map((p) => who(p)).join(' & ');
+    return `<div class="votebar done">&#11088; ${t('Crowd favorite of the game: {names} ({n} stars)', { names: `<b>${favNames}</b>`, n: max })}</div>`;
   }
 
   function scoreListHTML(withControls) {
@@ -1074,23 +1122,27 @@
         else if (v.phase === 'playing')
           st = p.isCzar ? '' : p.sittingOut ? `<span class="st">${t('sitting out')}</span>` : p.submitted ? `<span class="st ok">${t('played')}</span>` : `<span class="st">${t('thinking…')}</span>`;
         const tags =
-          (p.isCzar && v.phase !== 'lobby' && v.phase !== 'gameover' ? ` <i class="tag czar">${t('czar')}</i>` : '') + (p.isHost ? ` <i class="tag">${t('host')}</i>` : '');
+          (p.isCzar && v.phase !== 'lobby' && v.phase !== 'gameover' ? ` <i class="tag czar">${t('judge')}</i>` : '') + (p.isHost ? ` <i class="tag">${t('host')}</i>` : '');
         const kick =
           withControls && (me.isHost || A.display) && (A.display || !p.isHost)
             ? `<button class="x" data-a="kick" data-id="${p.id}" aria-label="${t('Remove')}">&times;</button>`
             : '';
         const stars = p.stars ? `<span class="stars">&#11088;${p.stars}</span>` : '';
-        return `<li class="${p.id === me.id ? 'me' : ''}${p.connected ? '' : ' off'}${v.phase === 'gameover' && v.winner && p.score === top ? ' lead' : ''}"><span class="nm">${esc(
-          p.name
-        )}${p.bot ? ' &#129302;' : ''}${tags}</span>${st}${stars}<b class="pts">${p.score}${v.phase !== 'lobby' ? `<small>/${v.target}</small>` : ''}</b>${kick}</li>`;
+        return `<li class="${p.id === me.id ? 'me' : ''}${p.connected ? '' : ' off'}${v.phase === 'gameover' && v.winner && p.score === top ? ' lead' : ''}"><span class="nm">${who(p)}${p.bot ? ' &#129302;' : ''}${tags}</span>${st}${stars}<b class="pts">${p.score}${v.phase !== 'lobby' ? `<small>/${v.target}</small>` : ''}</b>${kick}</li>`;
       })
       .join('');
     return `<ul class="scores">${rows}</ul>`;
   }
 
+  // "First to N points" is only known once the game starts (it depends on how many people joined).
+  function targetLine(v) {
+    if (v.phase === 'lobby') return '';
+    return `<p class="fine">${t('First to {n} points wins', { n: v.target })}${v.round ? ' &middot; ' + t('Round {n}', { n: v.round }) : ''}</p>`;
+  }
+
   function scoresHTML() {
     const v = A.view;
-    return `<h2>${t('Scoreboard')}</h2><p class="fine">${t('First to {n} points wins', { n: v.target })}${v.round ? ' &middot; ' + t('Round {n}', { n: v.round }) : ''}</p>${scoreListHTML(true)}`;
+    return `<h2>${t('Scoreboard')}</h2>${targetLine(v)}${scoreListHTML(true)}`;
   }
 
   function sheetHTML() {
@@ -1102,9 +1154,17 @@
     else {
       const url = shareUrl();
       const running = v.phase !== 'lobby' && v.phase !== 'gameover';
-      body = `<h2>${t('Invite more players')}</h2><div class="invite small"><div class="qr">${qrSVG(url)}</div>
-        <div class="invite-text"><div class="codebig">${t('Room')} <b>${esc(A.code)}</b></div>
-        <div class="row"><input class="inp link" readonly value="${esc(url)}" onclick="this.select()"><button class="btn small" data-a="copy">${t('Copy')}</button></div></div></div>
+      const gameMenu = `${me.isHost && running ? `<button class="btn wide" data-a="skip">${t('Skip this round')}</button><button class="btn wide" data-a="end">${t('End game now')}</button>` : ''}
+        ${
+          A.mode === 'host'
+            ? `${A.display && running ? `<button class="btn wide" data-a="end">${t('End game now')}</button>` : ''}`
+            : A.display
+            ? `<button class="btn wide danger" data-a="home">${t('Stop showing this game')}</button>`
+            : `<button class="btn wide danger" data-a="leave">${t('Leave game')}</button>`
+        }`.trim();
+      body = `<h2>${t('Invite more players')}</h2>
+        <div class="row"><input class="inp link" readonly value="${esc(url)}" onclick="this.select()"><button class="btn small" data-a="copy">${t('Copy')}</button></div>
+        <div class="menu-code"><span class="fine">${t('Room code')}</span><b>${esc(A.code)}</b></div>
         ${
           v.hostIsDisplay
             ? ''
@@ -1113,18 +1173,7 @@
         <div class="row"><input class="inp link" readonly value="${esc(tvUrl())}" onclick="this.select()"><button class="btn small" data-a="copy-tv">${t('Copy')}</button></div>`
         }
         <h2>${t('Language')}</h2><div class="row">${langPicker()}</div>
-        <h2>${t('Game')}</h2><div class="menu">
-        ${me.isHost && running ? `<button class="btn wide" data-a="skip">${t('Skip this round')}</button><button class="btn wide" data-a="end">${t('End game now')}</button>` : ''}
-        ${
-          A.mode === 'host'
-            ? `${A.display && running ? `<button class="btn wide" data-a="end">${t('End game now')}</button>` : ''}<button class="btn wide danger" data-a="close-room">${t(
-                'Close the room for everyone'
-              )}</button>`
-            : A.display
-            ? `<button class="btn wide danger" data-a="home">${t('Stop showing this game')}</button>`
-            : `<button class="btn wide danger" data-a="leave">${t('Leave game')}</button>`
-        }
-        </div>`;
+        ${gameMenu ? `<h2>${t('Game')}</h2><div class="menu">${gameMenu}</div>` : ''}`;
     }
     return `<div class="sheet-bg" data-a="sheet-close"></div><div class="sheet"><button class="x sheet-x" data-a="sheet-close" aria-label="${t(
       'Close'
@@ -1135,23 +1184,19 @@
   function tvMainHTML() {
     const v = A.view;
     const cz = czar();
-    const czName = `<b>${esc(cz ? cz.name : '?')}</b>`;
+    const czName = `<b>${cz ? who(cz) : '?'}</b>`;
     const url = shareUrl();
     if (v.phase === 'lobby') {
-      const chips = v.players.map((p) => `<span class="chip${p.connected ? '' : ' off'}">${esc(p.name)}${p.bot ? ' &#129302;' : ''}</span>`).join('');
+      const chips = v.players.map((p) => `<span class="chip${p.connected ? '' : ' off'}">${who(p)}${p.bot ? ' &#129302;' : ''}</span>`).join('');
       return `<div class="tv-lobby">
-        <div class="tv-title">${GAME_NAME}<span>${t('Good friends. Terrible answers.')}</span></div>
+        <div class="tv-logo">${logoHTML()}</div>
         <div class="tv-invite"><div class="qr">${qrSVG(url)}</div>
           <div><p class="tv-big">${t('Scan to join on your phone')}</p>
-          <p class="fine">${t('or open {url}', { url: `<b class="tv-url">${esc(url.replace(/^https?:\/\//, ''))}</b>` })}</p>
+          <div class="tv-linkrow"><span class="fine">${t('or open {url}', { url: `<b class="tv-url">${esc(url.replace(/^https?:\/\//, ''))}</b>` })}</span>
+            <button class="btn small" data-a="copy">${t('Copy link')}</button></div>
           <p class="tv-roomline">${t('Room code')} <b class="tv-code">${esc(A.code)}</b></p></div></div>
         <h2>${t('Players ({n})', { n: v.players.length })}</h2>
         <div class="tv-players">${chips || `<span class="fine">${t('Nobody here yet…')}</span>`}</div>
-        ${
-          v.players[0] && !v.players[0].connected && !v.players[0].bot
-            ? `<p class="tv-claim">&#128241; ${t('{name}, scan the code with your phone and enter your name to grab your seat.', { name: `<b>${esc(v.players[0].name)}</b>` })}</p>`
-            : ''
-        }
         ${A.mode === 'host' ? '' : `<p class="tv-wait">${t('Waiting for the host to start the game…')}</p>`}
       </div>`;
     }
@@ -1165,7 +1210,7 @@
             )}</span>`
         )
         .join('');
-      return `<div class="tv-status">${t('Round {n}', { n: v.round })} &middot; ${t('{czar} is the Card Czar', { czar: czName })}</div>
+      return `<div class="tv-status">${t('Round {n}', { n: v.round })} &middot; ${t('{czar} is the Judge', { czar: czName })}</div>
         <div class="tv-card">${blackCardHTML(v.black, null)}</div>
         <div class="tv-progress">${t('Answers in:')} <b>${v.submittedCount} / ${v.eligibleCount}</b></div>
         <div class="tv-players">${chips}</div>`;
@@ -1192,7 +1237,7 @@
     if (v.phase === 'reveal') {
       const r = v.result;
       const waiting = !v.vote && A.mode !== 'host';
-      return `<div class="tv-status win">&#127942; ${t('{name} wins the round!', { name: `<b>${esc(r.winnerName)}</b>` })}</div>
+      return `<div class="tv-status win">&#127942; ${t('{name} wins the round!', { name: `<b>${whoId(r.winnerId, r.winnerName)}</b>` })}</div>
         <div class="tv-card">${blackCardHTML(r.black, winningCards(r))}</div>
         <div class="tv-vote">${crowdLine()}</div>
         <div class="tv-results">${resultsHTML(r)}</div>
@@ -1239,10 +1284,8 @@
       v.phase === 'lobby'
         ? ''
         : `<div class="tv-join"><div class="qr">${qrSVG(url)}</div><div><div class="fine">${t('Join any time')}</div><div class="tv-code">${esc(A.code)}</div></div></div>`;
-    const menu = `<button class="btn small ghost tv-menu" data-a="sheet" data-s="menu">&#9776; ${t('Menu')}</button>`;
-    return `<h2>${t('Scoreboard')}</h2><p class="fine">${t('First to {n} points wins', { n: v.target })}${
-      v.round ? ' &middot; ' + t('Round {n}', { n: v.round }) : ''
-    }</p>${scoreListHTML(A.mode === 'host')}${join}${soundHint()}${menu}`;
+    const menu = `<div class="tv-menurow"><button class="btn small ghost tv-menu" data-a="sheet" data-s="menu">&#9776; ${t('Menu')}</button></div>`;
+    return `${menu}<div class="tv-panel"><h2>${t('Scoreboard')}</h2>${targetLine(v)}${scoreListHTML(A.mode === 'host')}${join}${soundHint()}</div>`;
   }
 
   // ---------------- events ----------------
@@ -1301,6 +1344,11 @@
       }
       case 'home':
         resetToHome();
+        break;
+      case 'emoji':
+        A.emoji = b.dataset.e;
+        LS.set('aa-emoji', A.emoji);
+        document.querySelectorAll('.emo').forEach((x) => x.classList.toggle('sel', x === b));
         break;
       case 'dev-toggle':
         Bots.open = !Bots.open;
@@ -1384,7 +1432,7 @@
         }
         break;
       case 'skip':
-        if (confirm(t('Skip this round? Played cards go back to their owners and the next person becomes Card Czar.'))) {
+        if (confirm(t('Skip this round? Played cards go back to their owners and the next person becomes Judge.'))) {
           act('skip');
           A.sheet = null;
           refresh();
@@ -1444,6 +1492,7 @@
   });
 
   document.addEventListener('change', (e) => {
+    if (e.target.tagName === 'SELECT') requestAnimationFrame(autosizeSelects);
     if (e.target.matches('[data-uilang]')) {
       I18N.set(e.target.value);
       // Keep typed-in name when switching language on the home screen
