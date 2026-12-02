@@ -374,3 +374,18 @@ button.result { width: 100%; text-align: left; font: inherit; color: inherit; bo
 .tv-lobby .tv-players { justify-content: flex-start; }
 .tv-menurow { gap: .6rem; align-items: center; }
 .tv-menurow .langpick { margin: 0; }
+
+/* Narrow screens (phone-sized TV view): center the logo; more room above the settings */
+@media (max-width: 800px) {
+  .tv-logo { justify-content: center; }
+  .tv-logo .card.black.big { width: min(320px, 80vw); padding: 1.1rem 1.1rem 2.2rem; }
+  .tv-logo .card.black.big .txt { font-size: 2rem; }
+  .tv-logo .card.black.big .foot { left: 1.1rem; bottom: .8rem; }
+  .tv-logo .card.black.big .foot .mark { font-size: .85rem; }
+}
+#tvctl .tv-controls { margin-bottom: 2.5rem; }
+#tvctl .panel { margin-top: 2.5rem; }
+@media (max-width: 800px) {
+  .tv { padding-top: 4.2rem; }
+  .tv-menurow { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: 12px; z-index: 30; margin: 0; }
+}
