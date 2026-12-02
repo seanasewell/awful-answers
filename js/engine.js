@@ -10,9 +10,8 @@
  *  - Czar reveals the answers (one at a time by default) and picks a favorite: 1 point.
  *  - Hands refill to 10.
  * Scoring:
- *  - The Czar ranks the answers: 1st = 3 points, 2nd = 2, 3rd = 1
- *    (with only two answers: 1st = 2, 2nd = 1).
- *  - First to the target score wins. The target is lower with more players.
+ *  - The Judge ranks the answers: 1st = 3 points, 2nd = 2, 3rd = 1 (any group size).
+ *  - First to the target score wins (host setting, default 12).
  *  - Crowd vote (20 s) after each round: the favorite earns a star,
  *    which can be spent on a whole new hand.
  * House additions:
@@ -57,7 +56,7 @@
   // How often a freshly drawn card is a personalized one: [white, black]
   const PERSONAL_RATES = { off: [0, 0], some: [0.1, 0.2], lots: [0.25, 0.4] };
 
-  // Fixed rules (not settings): points to win are automatic, crowd vote lasts 20 seconds,
+  // Fixed rules (not settings): crowd vote lasts 20 seconds,
   // answers are revealed one at a time, single-answer cards only.
   const VOTE_SECONDS = 20;
 
@@ -65,27 +64,16 @@
     handSize: 10,
     revealOneByOne: true,
     personal: 'some',
+    pointsToWin: 12, // the host picks this in the lobby
     level: 3, // 1 family, 2 cheeky, 3 spicy, 4 filthy
     lang: 'en',
     multi: false, // Pick 2 / Pick 3 black cards are never used
     vote: VOTE_SECONDS, // crowd vote seconds
   };
 
-  // Points needed to win, by player count (lower with more players, so games take about as long).
-  function autoTarget(n) {
-    if (n <= 3) return 13;
-    if (n === 4) return 20;
-    if (n === 5) return 18;
-    if (n === 6) return 16;
-    if (n <= 8) return 15;
-    if (n <= 10) return 13;
-    return 12;
-  }
-
-  // Points for each place, given how many answers there were.
+  // Always 3 / 2 / 1, no matter how many players (with two answers: 3 and 2).
   function placePoints(n) {
-    const k = Math.min(3, n);
-    return Array.from({ length: k }, (_, i) => k - i);
+    return [3, 2, 1].slice(0, Math.min(3, n));
   }
 
   // Accept either the multi-language level format (window.DECKS) or a plain {white:[], black:[]} deck.
@@ -186,7 +174,12 @@
       g.deck = data.deck;
       g.s = data.s;
       const old = g.s.settings || {};
-      g.s.settings = Object.assign({}, DEFAULT_SETTINGS, { level: old.level || 3, lang: old.lang || 'en', personal: old.personal || 'some' });
+      g.s.settings = Object.assign({}, DEFAULT_SETTINGS, {
+        level: old.level || 3,
+        lang: old.lang || 'en',
+        personal: old.personal || 'some',
+        pointsToWin: typeof old.pointsToWin === 'number' ? old.pointsToWin : DEFAULT_SETTINGS.pointsToWin,
+      });
       if (g.s.revealed == null) g.s.revealed = g.s.judgeOrder.length;
       g.s.personalUsed = g.s.personalUsed || [];
       g.s.sittingOut = g.s.sittingOut || {};
@@ -195,7 +188,7 @@
       g.deck.pwhite = g.deck.pwhite || [];
       g.deck.pblack = g.deck.pblack || [];
       for (const p of g.s.players) p.stars = p.stars || 0;
-      if (!g.s.target) g.s.target = autoTarget(g.s.players.length);
+      if (!g.s.target) g.s.target = g.s.settings.pointsToWin;
       delete g.s.board;
       // an event key from an older version is just shown as-is
       if (g.s.event && g.s.event.text && !g.s.event.k) g.s.event = { k: g.s.event.text, p: {}, at: g.s.event.at };
@@ -223,7 +216,7 @@
     // Points needed to win (locked in when the game starts)
     target() {
       if (this.s.target && this.s.phase !== 'lobby') return this.s.target;
-      return autoTarget(this.s.players.length);
+      return this.s.settings.pointsToWin;
     }
     // A TV/laptop screen can host without being a player. Then the first player
     // in the list also gets host controls on their phone.
@@ -436,6 +429,10 @@
       if (patch.personal != null && PERSONAL_RATES[patch.personal]) st.personal = patch.personal;
       // These change which cards are in the deck, so only between games.
       if (inLobby) {
+        if (patch.pointsToWin != null) {
+          const n = parseInt(patch.pointsToWin, 10);
+          if (n >= 3 && n <= 50) st.pointsToWin = n;
+        }
         if (patch.level != null) {
           const n = parseInt(patch.level, 10);
           if (n >= 1 && n <= 4 && n !== st.level) (st.level = n), (rebuild = true);
@@ -462,7 +459,7 @@
         p.won = [];
         p.hand = [];
       }
-      this.s.target = autoTarget(this.s.players.length);
+      this.s.target = this.s.settings.pointsToWin;
       this.s.round = 0;
       this.s.winnerId = null;
       this.s.result = null;
@@ -914,7 +911,7 @@
     }
   }
 
-  const api = { Game, normalizeDeck, buildDeck, autoTarget, placePoints, shuffle, uid, DEFAULT_SETTINGS };
+  const api = { Game, normalizeDeck, buildDeck, placePoints, shuffle, uid, DEFAULT_SETTINGS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Engine = api;
 })(typeof self !== 'undefined' ? self : this);

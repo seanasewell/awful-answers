@@ -3,7 +3,7 @@ const assert = require('assert');
 global.window = {};
 require(__dirname + '/../js/cards.js');
 require(__dirname + '/../js/cards_es.js');
-const { Game, autoTarget, placePoints } = require(__dirname + '/../js/engine.js');
+const { Game, placePoints } = require(__dirname + '/../js/engine.js');
 const DECKS = window.DECKS;
 
 function check(g) {
@@ -42,7 +42,7 @@ function playRound(g, opts = {}) {
   const before = Object.fromEntries(g.s.players.map((p) => [p.id, p.score]));
   const ranked = order.map((i) => g.s.judgeOrder[i]);
   assert.ok(g.pick(g.s.czarId, order, opts.now).ok);
-  const pts = placePoints(order.length === 3 ? 3 : order.length);
+  const pts = placePoints(order.length);
   ranked.forEach((pid, i) => {
     const p = g.player(pid);
     if (p) assert.strictEqual(p.score - before[pid], pts[i], 'place points');
@@ -52,10 +52,9 @@ function playRound(g, opts = {}) {
 // ---- place points: 3/2/1, or 2/1 with two answers
 assert.deepStrictEqual(placePoints(5), [3, 2, 1]);
 assert.deepStrictEqual(placePoints(3), [3, 2, 1]);
-assert.deepStrictEqual(placePoints(2), [2, 1]);
-assert.deepStrictEqual(placePoints(1), [1]);
-// points to win drop with more players
-assert.ok(autoTarget(4) > autoTarget(6) && autoTarget(6) > autoTarget(8) && autoTarget(8) > autoTarget(12));
+assert.deepStrictEqual(placePoints(2), [3, 2]);
+assert.deepStrictEqual(placePoints(1), [3]);
+
 
 // ---- many full games across settings
 let games = 0;
@@ -69,7 +68,7 @@ for (let trial = 0; trial < 160; trial++) {
   const lang = trial % 5 === 0 ? 'es' : 'en';
   g.updateSettings(host, { level, lang, _test: trial % 2 ? {} : { vote: 0 } });
   assert.ok(g.start(host).ok);
-  assert.strictEqual(g.target(), autoTarget(n));
+  assert.strictEqual(g.target(), 12, 'default points to win');
   assert.ok(!g.s.board, 'no game board');
   assert.ok(g.deck.black.every((b) => b.pick === 1), 'never any pick-2 cards');
   assert.strictEqual(g.s.settings.vote, trial % 2 ? 20 : 0);
@@ -195,6 +194,19 @@ for (let trial = 0; trial < 160; trial++) {
   assert.strictEqual(g.start(h).ok, false);
 }
 
+// ---- points to win is a lobby setting
+{
+  const g = new Game(DECKS);
+  const h = g.join('A').player.id;
+  g.join('B');
+  g.join('C');
+  g.updateSettings(h, { pointsToWin: 7 });
+  g.start(h);
+  assert.strictEqual(g.target(), 7);
+  g.updateSettings(h, { pointsToWin: 20 });
+  assert.strictEqual(g.target(), 7, 'locked once the game starts');
+}
+
 // ---- dev points can end the game
 {
   const g = new Game(DECKS);
@@ -207,7 +219,7 @@ for (let trial = 0; trial < 160; trial++) {
   assert.strictEqual(g.s.winnerId, h);
 }
 
-// ---- three players: 2 answers -> 2 and 1 points
+// ---- three players: 2 answers -> 3 and 2 points
 {
   const g = new Game(DECKS);
   const h = g.join('A').player.id;
@@ -221,7 +233,7 @@ for (let trial = 0; trial < 160; trial++) {
   assert.strictEqual(g.places(), 2);
   assert.ok(g.pick(g.s.czarId, [1, 0]).ok);
   const sc = g.s.players.filter((p) => p.id !== g.s.czarId).map((p) => p.score).sort();
-  assert.deepStrictEqual(sc, [1, 2]);
+  assert.deepStrictEqual(sc, [2, 3]);
 }
 
 // ---- everyone leaves mid-game -> back to the lobby

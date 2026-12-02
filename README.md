@@ -6,7 +6,7 @@ A Cards Against Humanity–style party game you can play on your phones from a G
 
 - No server or account needed. The host's browser runs the game, and players connect to it directly (WebRTC via [PeerJS](https://peerjs.com)).
 - There's no player limit. People can join before the game starts or partway through.
-- The Judge awards 🥇🥈🥉 places each round (3, 2 and 1 points), and the first to the target score wins.
+- The Judge awards 🥇🥈🥉 places each round (3, 2 and 1 points), and the first to the points to win (12 by default) wins.
 - If someone's phone sleeps or they refresh, they reconnect automatically with their hand and points.
 - If the host refreshes, the game is restored from their browser.
 - **English deck:** 695 white and 216 black cards, plus name cards. **Spanish deck:** 157 white and 62 black cards. The host can add custom cards in the lobby.
@@ -68,20 +68,12 @@ The host can change only two things:
   - 🔥 Filthy
 
   Each level includes all the milder cards too.
+- **Points to win:** 3 to 30, default 12. Locked once the game starts.
 - **Players' names on cards:** Off, A sprinkle or Lots.
 
 Everything else is a fixed rule:
 
-- **Points to win:** set automatically for the number of players, so a game runs about 12 rounds.
-  - 13 points for 3 players
-  - 20 for 4
-  - 18 for 5
-  - 16 for 6
-  - 15 for 7–8
-  - 13 for 9–10
-  - 12 for 11 or more
-
-  People who join mid-game start level with whoever is in last place.
+- **Late joiners:** People who join mid-game start level with whoever is in last place.
 - **Reveals:** the Judge always reveals answers one at a time.
 - **One answer per black card:** there are no Pick 2 / Pick 3 cards.
 - **Crowd vote:** 20 seconds after every round. Answers stay anonymous (and scores don't move) until voting ends, so people vote for the answer, not the person. Each answer fills up with the emojis of whoever voted for it. Everyone picks a unique emoji when they join. The crowd favorite earns a ⭐ (ties all earn one) but no points. **Spend a ⭐ any round to swap your whole hand for 10 brand-new cards.** Tap "Use a star for a brand-new hand".
@@ -111,9 +103,9 @@ To write your own, add them to the `personalWhite` / `personalBlack` lists in `j
   - 🥈 2nd place: 2 points
   - 🥉 3rd place: 1 point
 
-  With only two answers (like a 3-player game), it's 🥇 2 and 🥈 1.
+  Same points whatever the group size. With only two answers (like a 3-player game), it's 🥇 3 and 🥈 2.
 - Hands refill to 10 and the Judge role passes to the next player.
-- The first player to reach the target score wins.
+- The first player to reach the points to win (a lobby setting, 12 by default) wins.
 
 
 **Host controls:**
@@ -143,7 +135,7 @@ While you're testing, the screen that starts the game (the TV/laptop) shows a �
 - **End vote timer:** skip the crowd-vote countdown.
 - **Give points:** pick any player and give them −1, +1 or +3 points, or make them win. Use it to test the end screen.
 
-Bots live in the host's browser and count as real players, so the points target, name cards, scoring and stars all react to them.
+Bots live in the host's browser and count as real players, so name cards, scoring and stars all react to them.
 
 ## Good to know
 

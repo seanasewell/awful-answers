@@ -893,13 +893,15 @@
     return `<div class="panel">
         <h3>${t('Game settings')}</h3>
         <label class="setting">${t('How bad?')} ${sel('level', levels, st.level)}</label>
+        <label class="setting">${t('Points to win')} ${sel('pointsToWin', Array.from({ length: 28 }, (_, i) => [i + 3, String(i + 3)]), st.pointsToWin)}</label>
         <label class="setting">${t("Players' names on cards")} ${sel('personal', [['off', t('Off')], ['some', t('A sprinkle')], ['lots', t('Lots')]], st.personal)}</label>
         <div class="rules">
           <h3>${t('How it works')}</h3>
           <p>${t('The Judge reveals the answers one at a time, then picks the best ones:')}</p>
-          <p class="rule-line"><b>${t('4+ players:')}</b> ${t('🥇 1st gets 3 points, 🥈 2nd gets 2, 🥉 3rd gets 1')}</p>
-          <p class="rule-line"><b>${t('3 players:')}</b> ${t('🥇 1st gets 2 points, 🥈 2nd gets 1')}</p>
-          <p>${t('The game ends when someone reaches the target number of points. The size of your group decides how many points it takes to win.')}</p>
+          <p class="rule-line">${t('🥇 1st gets 3 points')}</p>
+          <p class="rule-line">${t('🥈 2nd gets 2 points')}</p>
+          <p class="rule-line">${t('🥉 3rd gets 1 point')}</p>
+          <p>${t('The first player to reach the points to win takes the game.')}</p>
           <p>${t('After each round, everyone has 20 seconds to vote for the crowd favorite. Winning earns a ⭐, which you can spend on a brand-new hand if yours sucks.')}</p>
         </div>
       </div>`;
@@ -1115,7 +1117,6 @@
 
   // "First to N points" is only known once the game starts (it depends on how many people joined).
   function targetLine(v) {
-    if (v.phase === 'lobby') return '';
     return `<p class="fine">${t('First to {n} points wins', { n: v.target })}</p>`;
   }
 
