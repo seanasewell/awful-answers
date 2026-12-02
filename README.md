@@ -4,7 +4,7 @@ A Cards Against Humanity–style party game you can play on your phones from a G
 
 - No server or account needed. The host's browser runs the game, and players connect to it directly (WebRTC via [PeerJS](https://peerjs.com)).
 - There's no player limit. People can join before the game starts or partway through.
-- Scores live on a scoreboard everyone can see. First to 7 points wins by default, and the host can change that.
+- There's a **game board**. The Czar awards 🥇🥈🥉 places, points move your piece, special spaces mess with everyone, and the first to reach the finish wins.
 - If someone's phone sleeps or they refresh, they reconnect automatically with their hand and points.
 - If the host refreshes, the game is restored from their browser.
 - **English deck:** 695 white and 231 black cards, plus name cards. **Spanish deck:** 157 white and 64 black cards. The host can add custom cards in the lobby.
@@ -55,6 +55,23 @@ The TV shows the big QR code, the black card, who has played, the answers and th
 
 **Already playing on phones?** Open the ☰ menu, copy the **Put it on a TV** link, and open it on the laptop or TV. It joins as a viewer and isn't counted as a player.
 
+## The board
+
+Everyone starts in 🛋️ **Mom's Basement**. The first player to reach 👑 **Peak Horrible** wins. Landing on a special space (by moving forward) triggers it:
+
+| Space | What happens |
+|---|---|
+| 🚀 Bad Influence | Jump ahead 2 |
+| 🍌 Walk of Shame | Slide back 2 |
+| 🦝 Petty Theft | Steal 1 space from the leader |
+| 🔀 Plot Twist | Swap places with the player just ahead of you |
+| 🔥 Group Roast | Everyone ahead of you goes back 1 |
+| 🔄 Fresh Start | Get a brand-new hand |
+
+The special spaces are shuffled into new spots every game. On the TV, the board sits beside the cards and you can watch the pieces move. On phones, it shows after each round, or tap **Board** at the top.
+
+People who join mid-game start level with whoever is in last place.
+
 ## Settings (host, in the lobby)
 
 - **How dirty?**
@@ -65,8 +82,16 @@ The TV shows the big QR code, the black card, who has played, the answers and th
 
   Each level includes all the milder cards too.
 - **Card language:** English or Español.
-- **Points to win:** Auto (the default) or a fixed number. Auto means 7 points for 3–4 players, 6 for 5–6, 5 for 7, and 4 for 8 or more.
-- **Crowd vote:** after the Czar picks, everyone gets 15–45 seconds to vote for their favorite answer. Nobody can vote for their own. The crowd favorite gets a ⭐, or a point too if you turn that on. The next round starts automatically a few seconds after voting ends.
+- **Board length:** Auto (the default) or a fixed number of spaces. Auto sizes the board so a game runs about 12 rounds:
+  - 13 spaces for 3 players
+  - 20 for 4
+  - 18 for 5
+  - 16 for 6
+  - 14 for 7–8
+  - 12 for 9–10
+  - 11 for 11 or more
+- **Special spaces:** on by default. Turn them off for a plain race.
+- **Crowd vote:** after the Czar picks, everyone gets 15–45 seconds to vote for their favorite answer. Nobody can vote for their own. The crowd favorite gets a ⭐, and can also move 1 space if you turn that on. The next round starts automatically a few seconds after voting ends.
 - **Sound effects:** answers with certain words make a sound when revealed.
   - Fart, burp, toilet, kiss, wolf-whistle (sexy/naked)
   - Explosion, police siren, cash register, dog bark, bees
@@ -99,9 +124,15 @@ To write your own, use `{name}` in a custom card (or `{name2}` for a second, dif
 - Each round, one player is the **Card Czar**. The Czar reads the black card out loud and doesn't play.
 - Everyone else plays the number of white cards the black card asks for. **Pick 2** cards are played in order.
 - **Draw 2, Pick 3** cards: everyone (except the Czar) draws 2 extra cards before playing.
-- Once everyone has played, the Czar reveals the answers one at a time (no names), reads each out, and picks a favorite. That player gets 1 point.
+- Once everyone has played, the Czar reveals the answers one at a time (no names) and reads each one out.
+- The Czar ranks the answers, and each place moves that player's piece:
+  - 🥇 1st place: 3 spaces
+  - 🥈 2nd place: 2 spaces
+  - 🥉 3rd place: 1 space
+
+  With only two answers (like a 3-player game), it's 🥇 2 and 🥈 1.
 - Hands refill to 10 and the Czar role passes to the next player.
-- The first player to reach the target score wins. By default the target depends on how many people are playing.
+- The first piece to reach 👑 Peak Horrible, the finish, wins.
 
 **House rule (official, optional, off by default):** *Rebooting the Universe.* Trade in 1 point to throw away your whole hand and draw a new one.
 

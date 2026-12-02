@@ -32,6 +32,7 @@
     status: '',
     selected: [],
     judgeSel: null,
+    rank: [], // Czar's 1st/2nd/3rd picks (answer slots)
     lastEventAt: 0,
     sheet: null, // null | 'scores' | 'menu'
     error: '',
@@ -258,7 +259,7 @@
       case 'submit': return g.submit(pid, p.cards);
       case 'retract': return g.retract(pid);
       case 'sitout': return g.sitOut(pid);
-      case 'pick': return g.pick(pid, p.slot);
+      case 'pick': return g.pick(pid, p.slots != null ? p.slots : p.slot);
       case 'reveal': return g.revealNext(pid);
       case 'vote': return g.castVote(pid, p.id);
       case 'closevote': return g.closeVote(pid);
@@ -447,6 +448,8 @@
       Sounds.play('applause');
       const w = v.result && v.result.entries.find((e) => e.winner);
       if (w) setTimeout(() => Sounds.forText(w.cards.join(' ')), 900);
+      const ev = Board.eventSound(v.result.moves);
+      if (ev) setTimeout(() => Sounds.play(ev), 2600);
     }
     if (v.phase === 'reveal' && prev.vote && prev.vote.open && v.vote && !v.vote.open) Sounds.play('ding');
     if (v.phase === 'gameover' && prev.phase !== 'gameover') Sounds.play('fanfare');
@@ -460,7 +463,10 @@
       A.screen = 'game';
       render();
     }
-    if (!prev || prev.round !== v.round || prev.phase !== v.phase) A.judgeSel = null;
+    if (!prev || prev.round !== v.round || prev.phase !== v.phase) {
+      A.judgeSel = null;
+      A.rank = [];
+    }
     if (prev && prev.round !== v.round) A.selected = [];
     const ids = new Set((v.me ? v.me.hand : []).map((c) => c.id));
     A.selected = A.selected.filter((id) => ids.has(id));
@@ -598,6 +604,7 @@
       patch('tvctl', tvCtlHTML());
       patch('tvside', tvSideHTML());
       patch('sheet', sheetHTML());
+      Board.sync(A.view);
       return;
     }
     patch('top', topHTML());
@@ -606,6 +613,7 @@
     patch('play', playHTML());
     patch('side', scoresHTML());
     patch('sheet', sheetHTML());
+    Board.sync(A.view);
   }
 
   // ---------------- pre-game screens ----------------
@@ -658,12 +666,13 @@
 
   // ---------------- in-game (phone) ----------------
   function topHTML() {
-    const me = A.view.me;
+    const v = A.view;
+    const me = v.me;
     return `<div class="brand">${GAME_NAME}</div>
       <div class="room">${t('Room')} <b>${esc(A.code)}</b></div>
       <div class="spacer"></div>
-      ${me ? `<div class="mine"><span class="nm">${esc(me.name)}</span><span class="pts">${t('{n} pts', { n: me.score })}</span></div>` : ''}
-      <button class="btn small scoresbtn" data-a="sheet" data-s="scores">${t('Scores')}</button>
+      ${me ? `<div class="mine"><span class="nm">${esc(me.name)}</span><span class="pts">${t('Space {n}/{L}', { n: me.pos, L: v.target })}</span></div>` : ''}
+      <button class="btn small scoresbtn" data-a="sheet" data-s="scores">${v.board ? t('Board') : t('Scores')}</button>
       <button class="btn small" data-a="sheet" data-s="menu" aria-label="${t('Menu')}">&#9776;</button>`;
   }
 
@@ -691,7 +700,7 @@
     if (v.phase === 'lobby') return lobbyStageHTML();
     if (v.phase === 'gameover') {
       return `<div class="trophy"><div class="big">&#127942;</div><h1>${v.winner ? t('{name} wins!', { name: esc(v.winner) }) : t('Game over')}</h1>
-        <p class="fine">${t('First to {n} points.', { n: v.target })}</p></div>
+        <p class="fine">${t('First to reach space {n}.', { n: v.target })}</p></div>
         ${v.result ? `<div class="center">${blackCardHTML(v.result.black, winningCards(v.result))}</div>` : ''}`;
     }
     if (v.phase === 'reveal') {
@@ -704,7 +713,7 @@
       if (v.me.played) fills = v.me.played;
       else if (A.selected.length) fills = A.selected.map((id) => v.me.hand.find((c) => c.id === id).text);
     }
-    if (v.phase === 'judging') fills = judgeFills(v, A.judgeSel);
+    if (v.phase === 'judging') fills = judgeFills(v, A.rank.length ? A.rank[A.rank.length - 1] : null);
     return `<div class="status">${statusText()}</div><div class="center">${blackCardHTML(v.black, fills)}</div>`;
   }
 
@@ -726,7 +735,9 @@
       const allOut = v.revealed >= n;
       if (me.isCzar)
         return allOut
-          ? t('Tap your favorite answer to pick the winner.')
+          ? v.places > 1
+            ? t('Rank your favorites: tap your 1st place, then 2nd{third}.', { third: v.places > 2 ? t(', then 3rd') : '' })
+            : t('Tap your favorite answer to pick the winner.')
           : t('Tap Reveal to show each answer, then read it out loud. ({r}/{n})', { r: v.revealed, n });
       return allOut ? t('{czar} is choosing the winner…', { czar: czName }) : t('{czar} is revealing the answers… ({r}/{n})', { czar: czName, r: v.revealed, n });
     }
@@ -739,8 +750,8 @@
       `<select data-setting="${key}">${options
         .map(([val, label]) => `<option value="${val}"${String(cur) === String(val) ? ' selected' : ''}>${label}</option>`)
         .join('')}</select>`;
-    const pts = [['auto', t('Auto ({n})', { n: v.target })]];
-    for (let i = 1; i <= 20; i++) pts.push([i, String(i)]);
+    const pts = [['auto', t('Auto ({n} spaces)', { n: v.target })]];
+    for (let i = 8; i <= 40; i += 2) pts.push([i, t('{n} spaces', { n: i })]);
     const levels = [
       [1, '&#128118; ' + t('Family friendly')],
       [2, '&#128527; ' + t('Cheeky')],
@@ -752,8 +763,10 @@
         <h3>${t('Game settings')}</h3>
         <label class="setting">${t('How dirty?')} ${sel('level', levels, st.level)}</label>
         <label class="setting">${t('Card language')} ${sel('lang', langs, st.lang)}</label>
-        <label class="setting">${t('Points to win')} ${sel('pointsToWin', pts, st.pointsToWin)}</label>
-        <p class="fine sethint">${t('Auto: 7 points for 3–4 players, 6 for 5–6, 5 for 7, 4 for 8 or more.')}</p>
+        <label class="setting">${t('Board length')} ${sel('boardLength', pts, st.boardLength)}</label>
+        <p class="fine sethint">${t('The Card Czar ranks the answers: 1st place moves 3 spaces, 2nd moves 2, 3rd moves 1 (with only two answers: 2 and 1). First to the finish wins. Auto makes the board shorter when more people play.')}</p>
+        <label class="setting chk"><input type="checkbox" data-setting="boardEvents"${st.boardEvents ? ' checked' : ''}>
+          <span>${t('<b>Special spaces</b> — Walk of Shame, Petty Theft, Plot Twist and more.')}</span></label>
         <label class="setting">${t('Crowd vote after each round')} ${sel(
           'vote',
           [[0, t('Off')], [15, t('{n} seconds', { n: 15 })], [20, t('{n} seconds', { n: 20 })], [30, t('{n} seconds', { n: 30 })], [45, t('{n} seconds', { n: 45 })]],
@@ -762,7 +775,7 @@
         ${
           st.vote
             ? `<label class="setting chk"><input type="checkbox" data-setting="votePoint"${st.votePoint ? ' checked' : ''}>
-          <span>${t('<b>Crowd favorite gets a point too</b> — otherwise they just get a ⭐.')}</span></label>`
+          <span>${t('<b>Crowd favorite moves 1 space too</b> — otherwise they just get a ⭐.')}</span></label>`
             : ''
         }
         <label class="setting">${t("Players' names on cards")} ${sel('personal', [['off', t('Off')], ['some', t('A sprinkle')], ['lots', t('Lots')]], st.personal)}</label>
@@ -776,7 +789,7 @@
         <label class="setting chk"><input type="checkbox" data-setting="revealOneByOne"${st.revealOneByOne ? ' checked' : ''}>
           <span>${t('<b>Reveal answers one at a time</b> — the Card Czar taps to flip each answer so it can be read out.')}</span></label>
         <label class="setting chk"><input type="checkbox" data-setting="reboot"${st.reboot ? ' checked' : ''}>
-          <span>${t('<b>Rebooting the Universe</b> — players may trade in 1 point to swap their whole hand.')}</span></label>
+          <span>${t('<b>Rebooting the Universe</b> — players may move back 1 space to swap their whole hand.')}</span></label>
         <details class="custom"><summary>${t('Add your own cards ({w} white · {b} black in the deck)', { w: v.deck.white, b: v.deck.black })}</summary>
           <p class="fine">${t("One card per line. For black cards, use _ for each blank. Write {name} to drop in a random player's name.", { name: '{name}' })}</p>
           <textarea id="cw" rows="4" placeholder="${t('White cards, one per line')}"></textarea>
@@ -806,6 +819,14 @@
     </div>`;
   }
 
+  // What the special board squares did this round
+  function eventsHTML(r) {
+    const lines = (r.moves || []).concat(r.crowdMoves || []).map(Board.eventText).filter(Boolean);
+    const crowd = (r.crowdMoves || []).filter((m) => m.type === 'move').map((m) => t('{name} moves 1 space for being the crowd favorite', { name: `<b>${esc(m.name)}</b>` }));
+    const all = crowd.concat(lines);
+    return all.length ? `<div class="events">${all.map((l) => `<div>${l}</div>`).join('')}</div>` : '';
+  }
+
   function resultsHTML(r, opts = {}) {
     const v = A.view;
     const vote = v.vote;
@@ -819,8 +840,10 @@
         const n = crowd && crowd.counts[e.playerId] ? crowd.counts[e.playerId] : 0;
         const star = crowd && crowd.winners.some((w) => w.id === e.playerId);
         const tag = canVote && !mine ? `button data-a="vote" data-id="${e.playerId}"` : 'div';
-        return `<${tag} class="result${e.winner ? ' won' : ''}${chosen ? ' voted' : ''}${canVote && !mine ? ' votable' : ''}">
-          <div class="who">${esc(e.name)}${e.winner ? ' &#127942;' : ''}${star ? ' &#11088;' : ''}</div>
+        const medal = ['', '&#129351;', '&#129352;', '&#129353;'];
+        const pts = e.points ? `<span class="ptsbadge">+${e.points}</span>` : '';
+        return `<${tag} class="result${e.winner ? ' won' : ''}${e.place ? ' p' + e.place : ''}${chosen ? ' voted' : ''}${canVote && !mine ? ' votable' : ''}">
+          <div class="who">${e.place ? medal[e.place] + ' ' : ''}${esc(e.name)}${star ? ' &#11088;' : ''} ${pts}</div>
           <div class="what">${e.cards.map(esc).join(' <span class="sep">/</span> ')}</div>
           ${n ? `<div class="votes">${t('{n} vote(s)', { n })}</div>` : ''}
           ${chosen ? `<div class="votes">${t('your vote')}</div>` : ''}
@@ -905,8 +928,8 @@
         ready ? (pick > 1 ? t('Play these {n} cards', { n: pick }) : t('Play this card')) : t('Select {n} more', { n: pick - A.selected.length })
       }</button></div>`;
       html += `<p class="center"><button class="link" data-a="sitout">&#128260; ${t('Hate your hand? Sit out this round and get 10 new cards.')}</button></p>`;
-      if (v.settings.reboot && me.score > 0)
-        html += `<p class="center"><button class="link" data-a="reboot">${t('Or trade 1 point for a new hand and keep playing.')}</button></p>`;
+      if (v.settings.reboot && me.pos > 0)
+        html += `<p class="center"><button class="link" data-a="reboot">${t('Or move back 1 space for a new hand and keep playing.')}</button></p>`;
       return html + bar;
     }
 
@@ -914,21 +937,29 @@
       const canPick = me.canJudge;
       const n = v.answers.length;
       const allOut = v.revealed >= n;
+      const medal = ['', '&#129351;', '&#129352;', '&#129353;'];
       let html = `<div class="answers">${v.answers
         .map((cards, i) => {
           if (!cards) return `<div class="answer down"><span>${i + 1}</span></div>`;
           const tag = canPick && allOut ? `button data-a="answer" data-slot="${i}"` : 'div';
-          return `<${tag} class="answer${A.judgeSel === i ? ' sel' : ''}${i === v.revealed - 1 && !allOut ? ' fresh' : ''}">${cards
+          const place = A.rank.indexOf(i) + 1;
+          const badge = place ? `<span class="rankbadge">${medal[place]} +${v.placePoints[place - 1]}</span>` : '';
+          return `<${tag} class="answer${place ? ' sel ranked p' + place : ''}${i === v.revealed - 1 && !allOut ? ' fresh' : ''}">${badge}${cards
             .map((tx, j) => `<span class="atext">${cards.length > 1 ? `<i>${j + 1}</i>` : ''}${esc(tx)}</span>`)
             .join('')}</${tag.split(' ')[0]}>`;
         })
         .join('')}</div>`;
       if (canPick) {
         if (!me.isCzar) html = `<p class="fine center">${t('The Card Czar is offline — as host, you can judge for them.')}</p>` + html;
+        const need = v.places;
+        const nextPlace = A.rank.length + 1;
+        const labels = ['', t('1st place'), t('2nd place'), t('3rd place')];
         html += allOut
-          ? `<div class="dock"><button class="btn primary wide" data-a="pick"${A.judgeSel == null ? ' disabled' : ''}>${
-              A.judgeSel == null ? t('Tap your favorite answer') : t('Pick this as the winner')
-            }</button></div>`
+          ? `<div class="dock"><button class="btn primary wide" data-a="pick"${A.rank.length < need ? ' disabled' : ''}>${
+              A.rank.length < need
+                ? t('Tap your {place} (+{n})', { place: `${medal[nextPlace]} ${labels[nextPlace]}`, n: v.placePoints[nextPlace - 1] })
+                : t('Lock in the winners')
+            }</button></div>${A.rank.length ? `<p class="center"><button class="link" data-a="rank-clear">${t('Start over')}</button></p>` : ''}`
           : `<div class="dock"><button class="btn primary wide" data-a="reveal">${t('Reveal answer {a} of {b}', { a: v.revealed + 1, b: n })}</button></div>`;
       }
       if (isHost) html += `<div class="bar"><button class="btn small ghost" data-a="skip">${t('Skip round')}</button></div>`;
@@ -942,17 +973,19 @@
       const voting = v.vote && v.vote.open;
       let html = crowdLine();
       html += `<h3 class="sub">${voting ? t('Vote for your favorite') : t("Everyone's answers")}</h3>` + resultsHTML(r, { voting: true });
+      html += eventsHTML(r);
+      html += `<h3 class="sub">${t('The board')}</h3>` + Board.html(v, 'phone', 6);
       if (canNext)
         html += `<div class="dock"><button class="btn ${voting ? 'ghost' : 'primary'} wide" data-a="next">${
           voting ? t('Skip voting — next round') : t('Next round')
         }</button></div>`;
       else if (!v.vote) html += `<p class="waiting">${t('Waiting for {name} to start the next round…', { name: `<b>${esc(cz ? cz.name : t('the Card Czar'))}</b>` })}</p>`;
-      html += `<h3 class="sub">${t('Scores')}</h3>` + scoreListHTML(false);
+      html += `<h3 class="sub">${t('Standings')}</h3>` + scoreListHTML(false);
       return html;
     }
 
     if (v.phase === 'gameover') {
-      let html = gameStarsHTML() + `<h3 class="sub">${t('Final scores')}</h3>` + scoreListHTML(false);
+      let html = gameStarsHTML() + (v.result ? eventsHTML(v.result) : '') + Board.html(v, 'phone', 6) + `<h3 class="sub">${t('Final standings')}</h3>` + scoreListHTML(false);
       html += isHost
         ? `<div class="dock"><button class="btn primary wide" data-a="start"${v.players.length < 3 ? ' disabled' : ''}>${t(
             'Play again'
@@ -975,10 +1008,10 @@
   function scoreListHTML(withControls) {
     const v = A.view;
     const me = v.me || {};
-    const top = Math.max(...v.players.map((x) => x.score));
+    const top = Math.max(...v.players.map((x) => x.pos));
     const rows = v.players
       .map((p, i) => ({ p, i }))
-      .sort((a, b) => b.p.score - a.p.score || a.i - b.i)
+      .sort((a, b) => b.p.pos - a.p.pos || b.p.score - a.p.score || a.i - b.i)
       .map(({ p }) => {
         let st = '';
         if (!p.connected) st = `<span class="st off">${t('offline')}</span>`;
@@ -991,9 +1024,10 @@
             ? `<button class="x" data-a="kick" data-id="${p.id}" aria-label="${t('Remove')}">&times;</button>`
             : '';
         const stars = p.stars ? `<span class="stars">&#11088;${p.stars}</span>` : '';
-        return `<li class="${p.id === me.id ? 'me' : ''}${p.connected ? '' : ' off'}${v.phase === 'gameover' && v.winner && p.score === top ? ' lead' : ''}"><span class="nm">${esc(
+        const dot = v.board ? `<span class="dot" style="background:${Board.colorOf(v, p.id)}"></span>` : '';
+        return `<li class="${p.id === me.id ? 'me' : ''}${p.connected ? '' : ' off'}${v.phase === 'gameover' && v.winner && p.pos === top ? ' lead' : ''}">${dot}<span class="nm">${esc(
           p.name
-        )}${tags}</span>${st}${stars}<b class="pts">${p.score}</b>${kick}</li>`;
+        )}${tags}</span>${st}${stars}<b class="pts">${p.pos}${v.board ? `<small>/${v.target}</small>` : ''}</b>${kick}</li>`;
       })
       .join('');
     return `<ul class="scores">${rows}</ul>`;
@@ -1001,7 +1035,9 @@
 
   function scoresHTML() {
     const v = A.view;
-    return `<h2>${t('Scoreboard')}</h2><p class="fine">${t('First to {n} wins', { n: v.target })}${v.round ? ' &middot; ' + t('Round {n}', { n: v.round }) : ''}</p>${scoreListHTML(true)}`;
+    return `<h2>${t('Scoreboard')}</h2><p class="fine">${t('First to space {n} wins', { n: v.target })}${v.round ? ' &middot; ' + t('Round {n}', { n: v.round }) : ''}</p>${
+      v.board ? Board.html(v, A.sheet === 'scores' ? 'sheet' : 'side', 6) : ''
+    }${scoreListHTML(true)}${v.board && A.sheet === 'scores' ? Board.legend(v) : ''}`;
   }
 
   function sheetHTML() {
@@ -1022,8 +1058,8 @@
         <h2>${t('Language')}</h2><div class="row">${langPicker()}</div>
         <h2>${t('Game')}</h2><div class="menu">
         ${
-          v.settings.reboot && me.score > 0 && running && v.phase !== 'judging'
-            ? `<button class="btn wide" data-a="reboot">${t('Reboot the Universe (trade 1 point for a new hand)')}</button>`
+          v.settings.reboot && me.pos > 0 && running && v.phase !== 'judging'
+            ? `<button class="btn wide" data-a="reboot">${t('Reboot the Universe (move back 1 space for a new hand)')}</button>`
             : ''
         }
         ${me.isHost && running ? `<button class="btn wide" data-a="skip">${t('Skip this round')}</button><button class="btn wide" data-a="end">${t('End game now')}</button>` : ''}
@@ -1102,13 +1138,13 @@
       return `<div class="tv-status win">&#127942; ${t('{name} wins the round!', { name: `<b>${esc(r.winnerName)}</b>` })}</div>
         <div class="tv-card">${blackCardHTML(r.black, winningCards(r))}</div>
         <div class="tv-vote">${crowdLine()}</div>
-        <div class="tv-results">${resultsHTML(r)}</div>
+        <div class="tv-results">${resultsHTML(r)}${eventsHTML(r)}</div>
         ${waiting ? `<p class="tv-wait">${t('Waiting for {name} to start the next round…', { name: `<b>${esc(cz ? cz.name : '?')}</b>` })}</p>` : ''}`;
     }
     if (v.phase === 'gameover') {
       return `<div class="trophy"><div class="big">&#127942;</div><h1 class="tv-winner">${v.winner ? t('{name} wins!', { name: esc(v.winner) }) : t('Game over')}</h1></div>
         <div class="tv-vote">${gameStarsHTML()}</div>
-        ${v.result ? `<div class="tv-card">${blackCardHTML(v.result.black, winningCards(v.result))}</div>` : ''}
+        ${v.board ? `<div class="tv-bigboard">${Board.html(v, 'tvbig', 10)}</div>` : ''}
         ${A.mode === 'host' ? '' : `<p class="tv-wait">${t('Waiting for the host to start a new game…')}</p>`}`;
     }
     return '';
@@ -1147,9 +1183,10 @@
         ? ''
         : `<div class="tv-join"><div class="qr">${qrSVG(url)}</div><div><div class="fine">${t('Join any time')}</div><div class="tv-code">${esc(A.code)}</div></div></div>`;
     const menu = `<button class="btn small ghost tv-menu" data-a="sheet" data-s="menu">&#9776; ${t('Menu')}</button>`;
-    return `<h2>${t('Scoreboard')}</h2><p class="fine">${t('First to {n} wins', { n: v.target })}${v.round ? ' &middot; ' + t('Round {n}', { n: v.round }) : ''}</p>${scoreListHTML(
-      A.mode === 'host'
-    )}${join}${soundHint()}${menu}`;
+    const board = v.board ? Board.html(v, 'tv', 6) + Board.legend(v) : '';
+    return `<h2>${v.board ? t('The board') : t('Scoreboard')}</h2><p class="fine">${t('First to space {n} wins', { n: v.target })}${
+      v.round ? ' &middot; ' + t('Round {n}', { n: v.round }) : ''
+    }</p>${board}${scoreListHTML(A.mode === 'host')}${join}${soundHint()}${menu}`;
   }
 
   // ---------------- events ----------------
@@ -1236,12 +1273,20 @@
           act('sitout');
         }
         break;
-      case 'answer':
-        A.judgeSel = Number(b.dataset.slot);
+      case 'answer': {
+        const slot = Number(b.dataset.slot);
+        const i = A.rank.indexOf(slot);
+        if (i >= 0) A.rank.splice(i); // un-pick this one and anything ranked after it
+        else if (A.rank.length < v.places) A.rank.push(slot);
+        refresh();
+        break;
+      }
+      case 'rank-clear':
+        A.rank = [];
         refresh();
         break;
       case 'pick':
-        if (A.judgeSel != null) act('pick', { slot: A.judgeSel });
+        if (A.rank.length === v.places) act('pick', { slots: A.rank.slice() });
         break;
       case 'reveal':
         act('reveal');
@@ -1250,7 +1295,7 @@
         act('vote', { id: b.dataset.id });
         break;
       case 'reboot':
-        if (confirm(t('Trade in 1 point to throw away your whole hand and draw a fresh one?'))) {
+        if (confirm(t('Move back 1 space to throw away your whole hand and draw a fresh one?'))) {
           act('reboot');
           A.sheet = null;
           refresh();

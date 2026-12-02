@@ -8,7 +8,12 @@
  *  - Everyone else plays the number of white cards the black card asks for.
  *  - "Draw 2, Pick 3" cards: every non-czar player draws 2 extra cards before playing.
  *  - Czar reveals the answers (one at a time by default) and picks a favorite: 1 point.
- *  - Hands refill to 10. First to the target score wins.
+ *  - Hands refill to 10.
+ * Board version:
+ *  - The Czar ranks the answers: 1st = 3 points, 2nd = 2, 3rd = 1
+ *    (with only two answers: 1st = 2, 2nd = 1).
+ *  - Points move your piece along the board. Special spaces shake things up.
+ *  - First to reach the finish wins. The board is shorter with more players.
  * House additions:
  *  - Points to win can scale with player count (7 for 3-4, 6 for 5-6, 5 for 7, 4 for 8+).
  *  - Sit out a round to swap your whole hand.
@@ -53,7 +58,8 @@
   const PERSONAL_RATES = { off: [0, 0], some: [0.1, 0.2], lots: [0.25, 0.4] };
 
   const DEFAULT_SETTINGS = {
-    pointsToWin: 'auto', // 'auto' or a number
+    boardLength: 'auto', // 'auto' or a number of spaces
+    boardEvents: true, // special spaces on the board
     handSize: 10,
     reboot: false,
     revealOneByOne: true,
@@ -66,12 +72,35 @@
     sounds: 'auto', // auto | all | off  (used by the app)
   };
 
-  // Points to win when set to "auto"
-  function autoTarget(n) {
-    if (n >= 8) return 4;
-    if (n === 7) return 5;
-    if (n >= 5) return 6;
-    return 7;
+  // Board length when set to "auto": more players = shorter board, so games take about as long.
+  function autoBoard(n) {
+    if (n <= 3) return 13;
+    if (n === 4) return 20;
+    if (n === 5) return 18;
+    if (n === 6) return 16;
+    if (n <= 8) return 14;
+    if (n <= 10) return 12;
+    return 11;
+  }
+  const autoTarget = autoBoard;
+
+  // Special board spaces. Landing on one (by moving forward with points) triggers it.
+  const SPACE_TYPES = ['boost', 'slip', 'steal', 'fresh', 'swap', 'slip', 'boost', 'chaos'];
+  function makeBoard(length, events) {
+    const spaces = new Array(length + 1).fill('plain');
+    spaces[0] = 'start';
+    spaces[length] = 'finish';
+    if (events) {
+      const order = shuffle(SPACE_TYPES.slice());
+      let k = 0;
+      for (let i = 2; i <= length - 2; i += 3) spaces[i] = order[k++ % order.length];
+    }
+    return { length, spaces };
+  }
+  // Points for each place, given how many answers there were.
+  function placePoints(n) {
+    const k = Math.min(3, n);
+    return Array.from({ length: k }, (_, i) => k - i);
   }
 
   // Accept either the multi-language level format (window.DECKS) or a plain {white:[], black:[]} deck.
@@ -150,6 +179,7 @@
         custom: { white: [], black: [], pwhite: [], pblack: [] },
         result: null,
         vote: null,
+        board: null,
         winnerId: null,
         settings: Object.assign({}, DEFAULT_SETTINGS),
         whiteDeck: [],
@@ -178,7 +208,11 @@
       if (g.s.vote === undefined) g.s.vote = null;
       g.deck.pwhite = g.deck.pwhite || [];
       g.deck.pblack = g.deck.pblack || [];
-      for (const p of g.s.players) p.stars = p.stars || 0;
+      for (const p of g.s.players) {
+        p.stars = p.stars || 0;
+        p.pos = p.pos || 0;
+      }
+      if (!g.s.board) g.s.board = makeBoard(g.target(), g.s.settings.boardEvents);
       // an event key from an older version is just shown as-is
       if (g.s.event && g.s.event.text && !g.s.event.k) g.s.event = { k: g.s.event.text, p: {}, at: g.s.event.at };
       return g;
@@ -202,9 +236,11 @@
     player(id) {
       return this.s.players.find((p) => p.id === id) || null;
     }
+    // Number of spaces to the finish line
     target() {
+      if (this.s.board && this.s.phase !== 'lobby') return this.s.board.length;
       const st = this.s.settings;
-      return st.pointsToWin === 'auto' ? autoTarget(this.s.players.length) : st.pointsToWin;
+      return st.boardLength === 'auto' ? autoBoard(this.s.players.length) : st.boardLength;
     }
     // A TV/laptop screen can host without being a player. Then the first player
     // in the list also gets host controls on their phone.
@@ -329,11 +365,14 @@
         name,
         score: 0,
         stars: 0,
+        pos: 0,
         hand: [],
         won: [],
         connected: true,
         joinedRound: this.s.round,
       };
+      // Late joiners start level with whoever is in last place.
+      if (this.s.phase !== 'lobby' && this.s.players.length) p.pos = Math.min(...this.s.players.map((x) => x.pos || 0));
       this.s.players.push(p);
       if (!this.s.hostId) this.s.hostId = p.id;
       if (this.s.phase !== 'lobby') this._dealTo(p, this._targetHand(p));
@@ -393,13 +432,14 @@
       const st = this.s.settings;
       const inLobby = this.s.phase === 'lobby' || this.s.phase === 'gameover';
       let rebuild = false;
-      if (patch.pointsToWin != null) {
-        if (patch.pointsToWin === 'auto') st.pointsToWin = 'auto';
+      if (patch.boardLength != null && inLobby) {
+        if (patch.boardLength === 'auto') st.boardLength = 'auto';
         else {
-          const n = parseInt(patch.pointsToWin, 10);
-          if (n >= 1 && n <= 99) st.pointsToWin = n;
+          const n = parseInt(patch.boardLength, 10);
+          if (n >= 5 && n <= 60) st.boardLength = n;
         }
       }
+      if (patch.boardEvents != null && inLobby) st.boardEvents = !!patch.boardEvents;
       if (patch.reboot != null) st.reboot = !!patch.reboot;
       if (patch.revealOneByOne != null) st.revealOneByOne = !!patch.revealOneByOne;
       if (patch.personal != null && PERSONAL_RATES[patch.personal]) st.personal = patch.personal;
@@ -474,9 +514,12 @@
       for (const p of this.s.players) {
         p.score = 0;
         p.stars = 0;
+        p.pos = 0;
         p.won = [];
         p.hand = [];
       }
+      const st = this.s.settings;
+      this.s.board = makeBoard(st.boardLength === 'auto' ? autoBoard(this.s.players.length) : st.boardLength, st.boardEvents);
       this.s.round = 0;
       this.s.winnerId = null;
       this.s.result = null;
@@ -627,29 +670,56 @@
       return { ok: true };
     }
 
-    pick(byId, slot, now) {
+    // How many places the Czar has to award this round
+    places() {
+      return Math.min(3, this.s.judgeOrder.length);
+    }
+
+    // slots: answer positions in order of place, e.g. [2, 0, 1] = answer 2 is 1st, answer 0 is 2nd...
+    pick(byId, slots, now) {
       now = now || Date.now();
       if (this.s.phase !== 'judging') return fail('Not judging right now.');
       if (!this.canJudge(byId)) return fail('Only the Card Czar picks the winner.');
       if (this.s.revealed < this.s.judgeOrder.length) return fail('Reveal every answer before picking.');
-      const winnerId = this.s.judgeOrder[slot];
+      if (!Array.isArray(slots)) slots = [slots];
+      const need = this.places();
+      if (slots.length !== need) return fail('Pick a 1st, 2nd and 3rd place.', { n: need });
+      if (new Set(slots).size !== slots.length) return fail('Invalid pick.');
+      const ranked = slots.map((i) => this.s.judgeOrder[i]);
+      if (ranked.some((pid) => !pid || !this.player(pid))) return fail('Invalid pick.');
+      const pts = placePoints(this.s.judgeOrder.length);
+      const winnerId = ranked[0];
       const w = this.player(winnerId);
-      if (!w) return fail('Invalid pick.');
-      w.score++;
       w.won.push(this.s.black);
-      const entries = this.s.judgeOrder.map((pid) => ({
-        playerId: pid,
-        name: (this.player(pid) || { name: '?' }).name,
-        cards: this.s.submissions[pid],
-        winner: pid === winnerId,
-      }));
-      this.s.result = { winnerId, winnerName: w.name, black: this.s.black, entries, crowd: null };
+      // Played black cards go back in rotation once the deck runs out.
+      this.s.blackDiscard.push(this.s.black);
+      const entries = this.s.judgeOrder.map((pid) => {
+        const place = ranked.indexOf(pid) + 1;
+        return {
+          playerId: pid,
+          name: (this.player(pid) || { name: '?' }).name,
+          cards: this.s.submissions[pid],
+          winner: pid === winnerId,
+          place: place || 0,
+          points: place ? pts[place - 1] : 0,
+        };
+      });
+      entries.sort((a, b) => (a.place || 9) - (b.place || 9));
+      this.s.result = { winnerId, winnerName: w.name, black: this.s.black, entries, crowd: null, moves: [] };
       for (const pid of Object.keys(this.s.submissions)) this.s.whiteDiscard.push(...this.s.submissions[pid]);
       this.s.submissions = {};
-      if (w.score >= this.target()) {
-        this.s.winnerId = winnerId;
+      // Move pieces: 1st place first, so the best answer crosses the finish first.
+      let finisher = null;
+      ranked.forEach((pid, i) => {
+        const pl = this.player(pid);
+        pl.score += pts[i];
+        if (finisher) return; // game's over — nobody else moves
+        finisher = this._move(pl, pts[i], this.s.result.moves);
+      });
+      if (finisher) {
+        this.s.winnerId = finisher.id;
         this.s.phase = 'gameover';
-        this._bump('{name} wins the game!', { name: w.name });
+        this._bump('{name} reached the finish and wins the game!', { name: finisher.name });
         return { ok: true };
       }
       this.s.phase = 'reveal';
@@ -661,6 +731,78 @@
         this._bump('{name} wins the round', { name: w.name });
       }
       return { ok: true };
+    }
+
+    // ---------- the board ----------
+    // Move a player forward (or back). Returns the player if they reached the finish.
+    _move(pl, steps, log) {
+      const L = this.s.board.length;
+      const from = pl.pos;
+      pl.pos = Math.max(0, Math.min(L, pl.pos + steps));
+      log.push({ id: pl.id, name: pl.name, type: 'move', n: steps, from, to: pl.pos });
+      if (pl.pos >= L) return pl;
+      if (steps <= 0) return null;
+      return this._landOn(pl, log);
+    }
+
+    // Special spaces. They only trigger once per landing (no chain reactions).
+    _landOn(pl, log) {
+      const L = this.s.board.length;
+      const type = this.s.board.spaces[pl.pos];
+      const others = this.s.players.filter((x) => x.id !== pl.id);
+      const note = (extra) => log.push(Object.assign({ id: pl.id, name: pl.name, type, space: pl.pos }, extra));
+      switch (type) {
+        case 'boost': {
+          const from = pl.pos;
+          pl.pos = Math.min(L, pl.pos + 2);
+          note({ from, to: pl.pos });
+          return pl.pos >= L ? pl : null;
+        }
+        case 'slip': {
+          const from = pl.pos;
+          pl.pos = Math.max(0, pl.pos - 2);
+          note({ from, to: pl.pos });
+          return null;
+        }
+        case 'steal': {
+          const leader = others.slice().sort((a, b) => b.pos - a.pos)[0];
+          if (!leader || leader.pos <= pl.pos) {
+            note({ none: true });
+            return null;
+          }
+          leader.pos -= 1;
+          const from = pl.pos;
+          pl.pos += 1;
+          note({ from, to: pl.pos, other: leader.name, otherId: leader.id, otherTo: leader.pos });
+          return pl.pos >= L ? pl : null;
+        }
+        case 'swap': {
+          const ahead = others.filter((x) => x.pos > pl.pos).sort((a, b) => a.pos - b.pos)[0];
+          if (!ahead) {
+            note({ none: true });
+            return null;
+          }
+          const from = pl.pos;
+          [pl.pos, ahead.pos] = [ahead.pos, pl.pos];
+          note({ from, to: pl.pos, other: ahead.name, otherId: ahead.id, otherTo: ahead.pos });
+          return null;
+        }
+        case 'chaos': {
+          const hit = others.filter((x) => x.pos > pl.pos);
+          for (const x of hit) x.pos = Math.max(0, x.pos - 1);
+          note({ hit: hit.map((x) => x.name) });
+          return null;
+        }
+        case 'fresh': {
+          const old = pl.hand;
+          pl.hand = [];
+          this._dealTo(pl, this.s.settings.handSize);
+          this.s.whiteDiscard.push(...old);
+          note({});
+          return null;
+        }
+      }
+      return null;
     }
 
     // ---------- crowd vote ----------
@@ -696,13 +838,14 @@
       const winners = max > 0 ? Object.keys(counts).filter((k) => counts[k] === max) : [];
       this.s.result.crowd = { counts, winners: winners.map((id) => ({ id, name: (this.player(id) || { name: '?' }).name })), max };
       let gameWinner = null;
+      this.s.result.crowdMoves = [];
       for (const id of winners) {
         const pl = this.player(id);
         if (!pl) continue;
         pl.stars = (pl.stars || 0) + 1;
         if (this.s.settings.votePoint) {
           pl.score++;
-          if (pl.score >= this.target() && (!gameWinner || pl.score > gameWinner.score)) gameWinner = pl;
+          if (!gameWinner) gameWinner = this._move(pl, 1, this.s.result.crowdMoves);
         }
       }
       v.nextAt = now + 8000;
@@ -710,7 +853,7 @@
         this.s.winnerId = gameWinner.id;
         this.s.phase = 'gameover';
         this.s.vote = null;
-        this._bump('{name} wins the game!', { name: gameWinner.name });
+        this._bump('{name} reached the finish and wins the game!', { name: gameWinner.name });
         return;
       }
       if (winners.length) this._bump('Crowd favorite: {names}', { names: this.s.result.crowd.winners.map((x) => x.name).join(' & ') });
@@ -778,11 +921,11 @@
       if (!this.s.settings.reboot) return fail('Rebooting is turned off.');
       const pl = this.player(byId);
       if (!pl) return fail('Unknown player.');
-      if (pl.score < 1) return fail('You need at least 1 point to reboot.');
+      if (pl.pos < 1) return fail('You need at least 1 point to reboot.');
       if (this.s.phase === 'judging') return fail('Wait until the czar has picked.');
       if (this.s.phase === 'lobby' || this.s.phase === 'gameover') return fail('Game not running.');
-      pl.score--;
-      if (pl.won.length) this.s.blackDiscard.push(pl.won.pop());
+      pl.pos--;
+      pl.won.pop();
       this.s.whiteDiscard.push(...pl.hand);
       pl.hand = [];
       this._dealTo(pl, this._targetHand(pl));
@@ -799,8 +942,8 @@
     }
 
     _endGame() {
-      const top = this.s.players.slice().sort((a, b) => b.score - a.score)[0];
-      this.s.winnerId = top && top.score > 0 ? top.id : null;
+      const top = this.s.players.slice().sort((a, b) => b.pos - a.pos || b.score - a.score)[0];
+      this.s.winnerId = top && top.pos > 0 ? top.id : null;
       this.s.phase = 'gameover';
       this.s.result = null;
       this.s.vote = null;
@@ -820,8 +963,17 @@
             winnerId: s.result.winnerId,
             winnerName: s.result.winnerName,
             black: this.deck.black[s.result.black],
-            entries: s.result.entries.map((e) => ({ playerId: e.playerId, name: e.name, cards: whiteText(e.cards), winner: e.winner })),
+            entries: s.result.entries.map((e) => ({
+              playerId: e.playerId,
+              name: e.name,
+              cards: whiteText(e.cards),
+              winner: e.winner,
+              place: e.place || (e.winner ? 1 : 0),
+              points: e.points != null ? e.points : e.winner ? 1 : 0,
+            })),
             crowd: s.result.crowd,
+            moves: s.result.moves || [],
+            crowdMoves: s.result.crowdMoves || [],
           }
         : null;
       return {
@@ -832,6 +984,9 @@
         czarId: s.czarId,
         settings: s.settings,
         target: this.target(),
+        board: s.board && s.phase !== 'lobby' ? s.board : null,
+        places: s.phase === 'judging' ? this.places() : 0,
+        placePoints: s.phase === 'judging' ? placePoints(s.judgeOrder.length) : null,
         langs: Object.keys(this.src).map((k) => ({ id: k, name: this.src[k].name || k })),
         black,
         event: s.event,
@@ -840,6 +995,7 @@
           id: p.id,
           name: p.name,
           score: p.score,
+          pos: p.pos || 0,
           stars: p.stars || 0,
           connected: p.connected,
           submitted: !!s.submissions[p.id],
@@ -871,6 +1027,7 @@
               id: me.id,
               name: me.name,
               score: me.score,
+              pos: me.pos || 0,
               stars: me.stars || 0,
               hand: me.hand.map((i) => ({ id: i, text: this.deck.white[i] })),
               played: s.submissions[me.id] ? whiteText(s.submissions[me.id]) : null,
@@ -884,7 +1041,7 @@
     }
   }
 
-  const api = { Game, normalizeDeck, buildDeck, autoTarget, shuffle, uid, DEFAULT_SETTINGS };
+  const api = { Game, normalizeDeck, buildDeck, autoTarget, autoBoard, makeBoard, placePoints, shuffle, uid, DEFAULT_SETTINGS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.Engine = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -3,7 +3,7 @@ const assert = require('assert');
 global.window = {};
 require(__dirname + '/../js/cards.js');
 require(__dirname + '/../js/cards_es.js');
-const { Game, autoTarget } = require(__dirname + '/../js/engine.js');
+const { Game, autoBoard, placePoints } = require(__dirname + '/../js/engine.js');
 const DECKS = window.DECKS;
 
 function check(g) {
@@ -13,6 +13,15 @@ function check(g) {
   for (const p of s.players) all.push(...p.hand);
   for (const k in s.submissions) all.push(...s.submissions[k]);
   assert.strictEqual(new Set(all).size, all.length, 'duplicate card');
+}
+
+function shuffleIdx(n) {
+  const a = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
 
 function playRound(g, opts = {}) {
@@ -26,13 +35,27 @@ function playRound(g, opts = {}) {
     assert.ok(r.ok, JSON.stringify(r.error));
   }
   assert.strictEqual(g.s.phase, 'judging');
-  if (g.s.judgeOrder.length > 1) assert.strictEqual(g.pick(g.s.czarId, 0).ok, false, 'must reveal first');
+  const order = shuffleIdx(g.s.judgeOrder.length).slice(0, g.places());
+  if (g.s.judgeOrder.length > 1) assert.strictEqual(g.pick(g.s.czarId, order).ok, false, 'must reveal first');
   while (g.s.revealed < g.s.judgeOrder.length) assert.ok(g.revealNext(g.s.czarId).ok);
-  assert.ok(g.pick(g.s.czarId, Math.floor(Math.random() * g.s.judgeOrder.length), opts.now).ok);
+  if (order.length > 1) assert.strictEqual(g.pick(g.s.czarId, order.slice(0, 1)).ok, false, 'must rank every place');
+  const before = Object.fromEntries(g.s.players.map((p) => [p.id, p.score]));
+  const ranked = order.map((i) => g.s.judgeOrder[i]);
+  assert.ok(g.pick(g.s.czarId, order, opts.now).ok);
+  const pts = placePoints(order.length === 3 ? 3 : order.length);
+  ranked.forEach((pid, i) => {
+    const p = g.player(pid);
+    if (p) assert.strictEqual(p.score - before[pid], pts[i], 'place points');
+  });
 }
 
-// ---- auto points by player count
-assert.deepStrictEqual([3, 4, 5, 6, 7, 8, 12].map(autoTarget), [7, 7, 6, 6, 5, 4, 4]);
+// ---- place points: 3/2/1, or 2/1 with two answers
+assert.deepStrictEqual(placePoints(5), [3, 2, 1]);
+assert.deepStrictEqual(placePoints(3), [3, 2, 1]);
+assert.deepStrictEqual(placePoints(2), [2, 1]);
+assert.deepStrictEqual(placePoints(1), [1]);
+// board length shrinks with more players
+assert.ok(autoBoard(4) > autoBoard(8) && autoBoard(8) > autoBoard(12));
 
 // ---- many full games across settings
 let games = 0;
@@ -47,7 +70,8 @@ for (let trial = 0; trial < 160; trial++) {
   const multi = trial % 3 === 0;
   g.updateSettings(host, { level, lang, multi, vote: trial % 2 ? 20 : 0 });
   assert.ok(g.start(host).ok);
-  assert.strictEqual(g.target(), autoTarget(n));
+  assert.strictEqual(g.target(), autoBoard(n));
+  assert.strictEqual(g.s.board.spaces.length, autoBoard(n) + 1);
   if (!multi) assert.ok(g.deck.black.every((b) => b.pick === 1), 'no pick-2 cards when multi is off');
   let guard = 0;
   let now = 1e12;
@@ -91,7 +115,8 @@ for (let trial = 0; trial < 160; trial++) {
   }
   assert.strictEqual(g.s.phase, 'gameover');
   const w = g.player(g.s.winnerId);
-  assert.ok(w.score >= g.target());
+  assert.ok(w.pos >= g.target(), 'winner reached the finish');
+  for (const p of g.s.players) assert.ok(p.pos >= 0 && p.pos <= g.target());
   games++;
   const g2 = Game.fromJSON(JSON.parse(JSON.stringify(g.toJSON())), DECKS);
   assert.ok(g2.start(host).ok);
@@ -175,6 +200,49 @@ for (let trial = 0; trial < 160; trial++) {
   const h = g.join('H').player.id;
   g.join('A');
   assert.strictEqual(g.start(h).ok, false);
+}
+
+// ---- special spaces do what they say
+{
+  const g = new Game(DECKS);
+  const h = g.join('A').player.id;
+  g.join('B');
+  g.join('C');
+  g.start(h);
+  const [a, b, c] = g.s.players;
+  const L = g.s.board.length;
+  const land = (p, type, pos) => {
+    g.s.board.spaces[pos] = type;
+    const log = [];
+    p.pos = pos - 1;
+    g._move(p, 1, log);
+    return log;
+  };
+  a.pos = 0; b.pos = 8; c.pos = 3;
+  land(a, 'boost', 5); assert.strictEqual(a.pos, 7, 'boost +2');
+  land(a, 'slip', 5); assert.strictEqual(a.pos, 3, 'slip -2');
+  b.pos = 8; land(a, 'steal', 4); assert.strictEqual(a.pos, 5); assert.strictEqual(b.pos, 7, 'steal from leader');
+  c.pos = 3; b.pos = 9; land(a, 'swap', 6); assert.strictEqual(a.pos, 9); assert.strictEqual(b.pos, 6, 'swap with next ahead');
+  a.pos = 1; b.pos = 7; c.pos = 5; land(a, 'chaos', 2); assert.deepStrictEqual([b.pos, c.pos], [6, 4], 'everyone ahead back 1');
+  const hand = a.hand.slice(); land(a, 'fresh', 4); assert.ok(!a.hand.some((x) => hand.includes(x)), 'fresh hand');
+  a.pos = L - 1; const log = []; assert.strictEqual(g._move(a, 3, log), a); assert.strictEqual(a.pos, L, 'finish caps at L');
+}
+
+// ---- three players: 2 answers -> 2 and 1 points
+{
+  const g = new Game(DECKS);
+  const h = g.join('A').player.id;
+  g.join('B');
+  g.join('C');
+  g.updateSettings(h, { vote: 0 });
+  g.start(h);
+  const others = g.s.players.filter((p) => p.id !== g.s.czarId);
+  for (const p of others) g.submit(p.id, p.hand.slice(0, 1));
+  while (g.s.revealed < 2) g.revealNext(g.s.czarId);
+  assert.strictEqual(g.places(), 2);
+  assert.ok(g.pick(g.s.czarId, [1, 0]).ok);
+  const sc = g.s.players.filter((p) => p.id !== g.s.czarId).map((p) => p.score).sort();
+  assert.deepStrictEqual(sc, [1, 2]);
 }
 
 console.log('OK games', games, 'rounds', rounds);
