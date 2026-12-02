@@ -32,10 +32,10 @@ A Cards Against Humanity–style party game you can play on your phones from a G
 
 ## How to play
 
-1. **Host:** open the link, enter your name, and tap **Start a new game**. You'll get a room code, a QR code and a share link.
-2. **Everyone else:** scan the QR code or open the link, enter a name, and tap **Join**.
-3. When at least 3 people are in, the host taps **Start game**.
-4. **The host must keep the game open in their browser.** That screen is the game server. A laptop or tablet that stays plugged in works best. The app asks phones not to sleep, but if the host's screen locks the game pauses until it's back.
+1. On a **laptop** connected to your TV (HDMI cable or casting), open the link and tap **Start a new game**. That screen becomes the TV. It shows a QR code, the room code, the board and the scores.
+2. **Everyone else:** scan the QR code on the TV (or open the link and type the code), enter a name, and tap **Join**.
+3. When at least 3 people are in, tap **Start game**, either on the laptop or on the phone of the first person who joined (they get host controls).
+4. **Keep the laptop's game screen open.** That screen runs the game, and if it goes to sleep the game pauses until it's back.
 
 Latecomers can join any time with the same link or the QR code in the ☰ menu. They're dealt 10 cards and join the Card Czar rotation.
 
@@ -160,7 +160,7 @@ Change `GAME_NAME` at the top of `js/app.js` and the `<title>` in `index.html`.
 
 ## Developer tools
 
-Add `?dev=1` to the link, for example `https://seanasewell.github.io/awful-answers/?dev=1`, then start a game. The host's screen gets a 🛠 **Dev** button in the bottom-left corner. It isn't shown to anyone else, and it's hidden on the normal link.
+While you're testing, the screen that starts the game (the TV/laptop) shows a 🛠 **Dev** button in the bottom-left corner. Players' phones never see it. To remove the dev tools when you're done, open `js/app.js`, find `const DEV = true;` and change it to `const DEV = false;`.
 
 - **Bot players:** add 1, 3 or 8 bots (🤖 Karen, Chad, Gary…) or remove them all. Bots play cards, judge as Card Czar, rank answers and vote by themselves.
 - **Speed:** slow, normal, fast or instant. You can also turn auto-play off and press **Bots act now** to step through a round.

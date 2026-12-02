@@ -321,9 +321,11 @@
     resetToHome();
   }
 
-  // ---------------- DEVELOPER TOOLS (open the game with ?dev=1) ----------------
+  // ---------------- DEVELOPER TOOLS ----------------
   // Bots are fake players that live in the host's browser and play by themselves.
-  const DEV = new URLSearchParams(location.search).has('dev');
+  // The 🛠 Dev button shows on the screen that starts the game.
+  // TO REMOVE THE DEV TOOLS: change true to false on the next line.
+  const DEV = true;
   const BOT_NAMES = ['Karen', 'Chad', 'Gary', 'Brenda', 'Doug', 'Tammy', 'Kevin', 'Linda', 'Todd', 'Deb', 'Rick', 'Crystal', 'Dwayne', 'Becky', 'Larry', 'Sheila', 'Bubba', 'Janet', 'Randy', 'Trish'];
   const SPEEDS = { slow: 2.5, normal: 1, fast: 0.35, instant: 0.03 };
   const Bots = { auto: true, speed: 'normal', open: false, wait: {}, seen: {}, moveId: '' };
@@ -606,6 +608,7 @@
   }
 
   function blackCardHTML(b, fills) {
+    if (!b) return '';
     let i = 0;
     const hasBlank = /_/.test(b.text);
     let html = esc(b.text).replace(/_+/g, () => {
@@ -729,17 +732,14 @@
 
   function homeHTML() {
     return `<div class="welcome"><div class="langrow">${langPicker()}</div>${logoHTML()}
+      <button class="btn primary wide" data-a="create-tv">${t('Start a new game')}</button>
+      <p class="fine center">${t('Opens the game on this screen. Plug it into your TV or cast it — everyone else joins on their phone.')}</p>
+      <div class="or">${t('or join a game')}</div>
       <label class="lbl">${t('Your name')}</label>
       <input id="name" class="inp" maxlength="20" autocomplete="nickname" placeholder="${t('e.g. Sam')}" value="${esc(A.name)}">
-      <button class="btn primary wide" data-a="create">${t('Start a new game')}</button>
-      <button class="btn ghost wide" data-a="create-tv">&#128250; ${t('Start a game on this screen as the TV')}</button>
-      <div class="or">${t("or join a friend's game")}</div>
       <div class="row"><input id="code" class="inp code" maxlength="6" placeholder="${t('CODE')}" autocapitalize="characters"><button class="btn" data-a="join-code">${t(
         'Join'
       )}</button></div>
-      <p class="fine">${t(
-        'Everyone plays on their own phone. The person who starts the game is the host — keep that screen open. Got a TV? Start the game from a laptop with “on this screen as the TV”, then cast or plug that laptop into the TV.'
-      )}</p>
     </div>`;
   }
 
@@ -1144,9 +1144,13 @@
       body = `<h2>${t('Invite more players')}</h2><div class="invite small"><div class="qr">${qrSVG(url)}</div>
         <div class="invite-text"><div class="codebig">${t('Room')} <b>${esc(A.code)}</b></div>
         <div class="row"><input class="inp link" readonly value="${esc(url)}" onclick="this.select()"><button class="btn small" data-a="copy">${t('Copy')}</button></div></div></div>
-        <h2>${t('Put it on a TV')}</h2>
+        ${
+          v.hostIsDisplay
+            ? ''
+            : `<h2>${t('Put it on a TV')}</h2>
         <p class="fine">${t('Open this link on a laptop or smart TV (then cast or plug it into the TV). It shows the black card, answers and scores — no hand.')}</p>
-        <div class="row"><input class="inp link" readonly value="${esc(tvUrl())}" onclick="this.select()"><button class="btn small" data-a="copy-tv">${t('Copy')}</button></div>
+        <div class="row"><input class="inp link" readonly value="${esc(tvUrl())}" onclick="this.select()"><button class="btn small" data-a="copy-tv">${t('Copy')}</button></div>`
+        }
         <h2>${t('Language')}</h2><div class="row">${langPicker()}</div>
         <h2>${t('Game')}</h2><div class="menu">
         ${me.isHost && running ? `<button class="btn wide" data-a="skip">${t('Skip this round')}</button><button class="btn wide" data-a="end">${t('End game now')}</button>` : ''}
@@ -1522,7 +1526,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     if (e.target.id === 'name') {
-      const btn = $('[data-a="join"]') || $('[data-a="create"]');
+      const btn = $('[data-a="join"]') || $('[data-a="join-code"]');
       if (btn) btn.click();
     } else if (e.target.id === 'code') $('[data-a="join-code"]').click();
   });

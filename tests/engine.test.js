@@ -262,4 +262,15 @@ for (let trial = 0; trial < 160; trial++) {
   assert.deepStrictEqual(sc, [1, 2]);
 }
 
+// ---- everyone leaves mid-game -> back to the lobby
+{
+  const g = new Game(DECKS);
+  g.setDisplayHost();
+  const ids = ['A', 'B', 'C'].map((n) => g.join(n).player.id);
+  g.start('display');
+  for (const id of ids) g.remove('display', id);
+  assert.strictEqual(g.s.phase, 'lobby');
+  assert.ok(g.view(null));
+}
+
 console.log('OK games', games, 'rounds', rounds);

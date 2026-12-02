@@ -416,6 +416,18 @@
 
       if (this.s.phase === 'lobby' || this.s.phase === 'gameover') return { ok: true };
 
+      // Not enough people left to keep playing: back to the lobby.
+      if (this.s.players.length < 2) {
+        this._returnSubmissions();
+        this.s.phase = 'lobby';
+        this.s.round = 0;
+        this.s.czarId = null;
+        this.s.result = null;
+        this.s.vote = null;
+        this._bump('Not enough players — back to the lobby');
+        return { ok: true };
+      }
+
       if (wasCzar) {
         const next = this.s.players[idx % Math.max(1, this.s.players.length)];
         if (midRound) this._abortRound(next ? next.id : null, '{name} (the Card Czar) left — new round', { name: p.name });
