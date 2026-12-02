@@ -235,4 +235,28 @@ for (let trial = 0; trial < 160; trial++) {
   assert.ok(g.view(null));
 }
 
+// ---- emojis are unique; the crowd vote is anonymous and scores stay frozen until it ends
+{
+  const g = new Game(DECKS);
+  g.setDisplayHost();
+  assert.ok(g.join('A', null, '😈').ok);
+  assert.strictEqual(g.join('B', null, '😈').ok, false, 'emoji taken');
+  g.join('B', null, '🦄');
+  g.join('C', null, '🌮');
+  g.join('D', null, '🍕');
+  g.start('display');
+  playRound(g);
+  assert.ok(g.s.vote && g.s.vote.open);
+  const v = g.view(g.s.players[0].id);
+  assert.ok(v.result.anonymous && v.result.entries.every((e) => e.name === '') && v.result.winnerName === '');
+  assert.ok(v.players.every((p) => p.score === 0), 'scores frozen during the vote');
+  const voter = g.s.players.find((p) => p.id !== v.result.entries[0].playerId);
+  g.castVote(voter.id, v.result.entries[0].playerId);
+  assert.deepStrictEqual(g.view(null).vote.tally[v.result.entries[0].playerId], [voter.emoji]);
+  g._closeVote();
+  const after = g.view(null);
+  assert.ok(!after.result.anonymous && after.result.entries.every((e) => e.name));
+  assert.ok(after.players.some((p) => p.score > 0), 'scores show after the vote');
+}
+
 console.log('OK games', games, 'rounds', rounds);

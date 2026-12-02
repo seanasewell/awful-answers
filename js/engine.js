@@ -339,12 +339,14 @@
           // Lost their phone/browser storage — let them reclaim their seat by name.
           same.connected = true;
           if (token) same.token = token;
-          if (emoji) same.emoji = emoji;
+          if (emoji && !this.s.players.some((x) => x !== same && x.emoji === emoji)) same.emoji = emoji;
           this._bump('{name} reconnected', { name: same.name });
           return { ok: true, player: same, rejoined: true };
         }
         return fail('That name is already taken in this game.');
       }
+      // Emojis are how people see who voted for what, so no two players share one.
+      if (emoji && this.s.players.some((x) => x.emoji === emoji)) return fail('That emoji is taken. Pick another one.');
       const p = {
         id: uid(),
         token: token || uid(),
@@ -649,7 +651,7 @@
       const st = this.s.settings;
       if (st.vote > 0 && entries.length >= 2) {
         this.s.vote = { open: true, endsAt: now + st.vote * 1000, votes: {}, nextAt: null };
-        this._bump('{name} wins the round — now vote for the crowd favorite!', { name: w.name });
+        this._bump('The Judge has ranked the answers — now vote for the crowd favorite!');
       } else {
         this._bump('{name} wins the round', { name: w.name });
       }
@@ -711,8 +713,9 @@
         pl.crowdWins = (pl.crowdWins || 0) + 1;
       }
       v.nextAt = now + 8000;
-      if (winners.length) this._bump('Crowd favorite: {names}', { names: this.s.result.crowd.winners.map((x) => x.name).join(' & ') });
-      else this._bump('Nobody voted this time');
+      const rw = this.s.result.winnerName;
+      if (winners.length) this._bump('{name} won the round · Crowd favorite: {names}', { name: rw, names: this.s.result.crowd.winners.map((x) => x.name).join(' & ') });
+      else this._bump('{name} won the round · Nobody voted this time', { name: rw });
     }
     closeVote(byId) {
       if (!this.isHost(byId) && byId !== this.s.czarId) return fail('Only the host can do that.');
@@ -814,14 +817,23 @@
       const whiteText = (ids) => ids.map((i) => this.deck.white[i]);
       const black = this.blackCard();
       const v = s.vote;
+      // While the crowd vote is open, nobody can see whose answer is whose
+      // (and scores don't move yet), so the vote is about the answers, not the people.
+      const anon = !!(v && v.open && s.phase === 'reveal');
+      const roundPts = {};
+      if (anon && s.result) for (const e of s.result.entries) if (e.points) roundPts[e.playerId] = e.points;
+      const shownScore = (p) => p.score - (roundPts[p.id] || 0);
       const result = s.result
         ? {
-            winnerId: s.result.winnerId,
-            winnerName: s.result.winnerName,
+            winnerId: anon ? null : s.result.winnerId,
+            winnerName: anon ? '' : s.result.winnerName,
+            anonymous: anon,
             black: this.deck.black[s.result.black],
             entries: s.result.entries.map((e) => ({
+              // the id is still needed to vote; the app never shows it while anonymous
               playerId: e.playerId,
-              name: e.name,
+              name: anon ? '' : e.name,
+              mine: !!(me && me.id === e.playerId),
               cards: whiteText(e.cards),
               winner: e.winner,
               place: e.place || (e.winner ? 1 : 0),
@@ -848,7 +860,7 @@
           id: p.id,
           name: p.name,
           emoji: p.emoji || '',
-          score: p.score,
+          score: shownScore(p),
           stars: p.stars || 0,
           crowdWins: p.crowdWins || 0,
           bot: !!p.bot,
@@ -871,6 +883,12 @@
                 remaining: v.open ? Math.max(0, v.endsAt - now) : 0,
                 nextIn: !v.open && v.nextAt ? Math.max(0, v.nextAt - now) : 0,
                 voted: Object.keys(v.votes).length,
+                // who voted for which answer, shown as the voters' emojis
+                tally: Object.entries(v.votes).reduce((acc, [voter, target]) => {
+                  const pl = this.player(voter);
+                  (acc[target] = acc[target] || []).push(pl ? pl.emoji || '🙂' : '🙂');
+                  return acc;
+                }, {}),
                 voters: this._voters().length,
                 myVote: me ? v.votes[me.id] || null : null,
               }
@@ -882,7 +900,7 @@
               id: me.id,
               name: me.name,
               emoji: me.emoji || '',
-              score: me.score,
+              score: shownScore(me),
               stars: me.stars || 0,
               hand: me.hand.map((i) => ({ id: i, text: this.deck.white[i] })),
               played: s.submissions[me.id] ? whiteText(s.submissions[me.id]) : null,

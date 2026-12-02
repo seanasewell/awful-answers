@@ -36,7 +36,7 @@
     mode: null, // host | client
     code: null,
     name: LS.get('aa-name') || '',
-    emoji: LS.get('aa-emoji') || randomEmoji(),
+    emoji: LS.get('aa-emoji') || null, // everyone must pick one
     view: null,
     net: null,
     game: null,
@@ -351,7 +351,9 @@
       const used = new Set(g.s.players.map((p) => p.name.toLowerCase()));
       let name = BOT_NAMES.find((x) => !used.has(x.toLowerCase())) || 'Bot ' + (g.s.players.length + 1);
       while (used.has(name.toLowerCase())) name += '2';
-      const r = g.join(name, null, randomEmoji());
+      const taken = new Set(g.s.players.map((p) => p.emoji));
+      const free = EMOJIS.filter((e) => !taken.has(e));
+      const r = g.join(name, null, free.length ? free[Math.floor(Math.random() * free.length)] : randomEmoji());
       if (r.ok) r.player.bot = true;
     }
     changed();
@@ -497,6 +499,10 @@
           stopClient();
           LS.del('aa-token-' + A.code);
           A.error = msg(m.error);
+          if (m.error && m.error.k === 'That emoji is taken. Pick another one.') {
+            A.emoji = null;
+            LS.del('aa-emoji');
+          }
           A.screen = 'join';
           render();
         } else toast(msg(m.error), 'err');
@@ -539,6 +545,29 @@
     if (text) toast(text);
   }
 
+  // ---------------- confetti (game over) ----------------
+  function confetti() {
+    const colors = ['#ff5a5a', '#ffd24a', '#51cf66', '#4dabf7', '#cc5de8', '#ff922b', '#ffffff', '#f06595'];
+    const box = document.createElement('div');
+    box.className = 'confetti';
+    for (let i = 0; i < 160; i++) {
+      const c = document.createElement('i');
+      const size = 6 + Math.random() * 8;
+      c.style.left = Math.random() * 100 + 'vw';
+      c.style.width = size + 'px';
+      c.style.height = size * (0.4 + Math.random() * 0.8) + 'px';
+      c.style.background = colors[i % colors.length];
+      c.style.animationDuration = 2.8 + Math.random() * 2.6 + 's';
+      c.style.animationDelay = Math.random() * 1.6 + 's';
+      c.style.setProperty('--drift', (Math.random() * 30 - 15).toFixed(1) + 'vw');
+      c.style.setProperty('--spin', (360 + Math.random() * 720).toFixed(0) + 'deg');
+      if (Math.random() < 0.3) c.style.borderRadius = '50%';
+      box.appendChild(c);
+    }
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), 7500);
+  }
+
   // ---------------- shared ----------------
   function setView(v) {
     const prev = A.view;
@@ -561,6 +590,7 @@
       if (A.lastEventAt && prev) toast(msg(v.event));
       A.lastEventAt = v.event.at;
     }
+    if (prev && prev.phase !== 'gameover' && v.phase === 'gameover') confetti();
     if (prev && v.me && prev.phase !== v.phase) {
       if (v.phase === 'playing' && !v.me.isCzar) buzz(60);
       if (v.phase === 'judging' && v.me.isCzar) buzz([60, 80, 60]);
@@ -809,7 +839,7 @@
     }
     if (v.phase === 'reveal') {
       const r = v.result;
-      return `<div class="status win">&#127942; ${t('{name} wins the round!', { name: `<b>${whoId(r.winnerId, r.winnerName)}</b>` })}</div>
+      return `<div class="status win">&#127942; ${r.anonymous ? t("The Judge's pick") : t('{name} wins the round!', { name: `<b>${whoId(r.winnerId, r.winnerName)}</b>` })}</div>
         <div class="center">${blackCardHTML(r.black, winningCards(r))}</div>`;
     }
     let fills = null;
@@ -901,20 +931,24 @@
     const me = v.me;
     const crowd = r.crowd;
     const canVote = !!(opts.voting && vote && vote.open && me);
+    const tally = (vote && vote.tally) || {};
+    const most = Math.max(0, ...Object.values(tally).map((x) => x.length));
+    const medal = ['', '&#129351;', '&#129352;', '&#129353;'];
     return `<div class="results">${r.entries
       .map((e) => {
         const mine = me && e.playerId === me.id;
         const chosen = vote && vote.myVote === e.playerId;
-        const n = crowd && crowd.counts[e.playerId] ? crowd.counts[e.playerId] : 0;
         const star = crowd && crowd.winners.some((w) => w.id === e.playerId);
+        const voters = tally[e.playerId] || [];
+        const leading = voters.length && voters.length === most;
         const tag = canVote && !mine ? `button data-a="vote" data-id="${e.playerId}"` : 'div';
-        const medal = ['', '&#129351;', '&#129352;', '&#129353;'];
         const pts = e.points ? `<span class="ptsbadge">+${e.points}</span>` : '';
-        return `<${tag} class="result${e.winner ? ' won' : ''}${e.place ? ' p' + e.place : ''}${chosen ? ' voted' : ''}${canVote && !mine ? ' votable' : ''}">
-          <div class="who">${e.place ? medal[e.place] + ' ' : ''}${whoId(e.playerId, e.name)}${star ? ' &#11088;' : ''} ${pts}</div>
+        // Names stay hidden until the crowd vote is over
+        const name = r.anonymous ? (mine ? `<span class="fine">${t('(yours)')}</span>` : '') : whoId(e.playerId, e.name);
+        return `<${tag} class="result${e.winner ? ' won' : ''}${e.place ? ' p' + e.place : ''}${chosen ? ' voted' : ''}${canVote && !mine ? ' votable' : ''}${leading ? ' leading' : ''}">
+          <div class="who">${e.place ? medal[e.place] + ' ' : ''}${name}${star ? ' &#11088;' : ''} ${pts}</div>
           <div class="what">${e.cards.map(esc).join(' <span class="sep">/</span> ')}</div>
-          ${n ? `<div class="votes">${t('{n} vote(s)', { n })}</div>` : ''}
-          ${chosen ? `<div class="votes">${t('your vote')}</div>` : ''}
+          ${voters.length ? `<div class="votemojis">${voters.map((x) => `<span>${x}</span>`).join('')}</div>` : ''}
         </${tag.split(' ')[0]}>`;
       })
       .join('')}</div>`;
@@ -925,11 +959,7 @@
     const vote = v.vote;
     if (!vote) return '';
     if (vote.open)
-      return `<div class="votebar">&#11088; ${t('Crowd vote! Tap the answer you think was funniest. The winner earns a ⭐ for a fresh hand.')} <span class="fine">${t('{s}s left · {a}/{b} voted', {
-        s: cd('vote'),
-        a: vote.voted,
-        b: vote.voters,
-      })}</span></div>`;
+      return `<div class="votebar">&#11088; ${t('Crowd vote! Tap the answer you think was the best.')} <span class="timer">&#9201; ${cd('vote')}</span></div>`;
     const c = v.result && v.result.crowd;
     const winNames = c && c.winners.length ? c.winners.map((w) => whoId(w.id, w.name)).join(' & ') : null;
     return `<div class="votebar done">${winNames ? '&#11088; ' + t('Crowd favorite: {names}', { names: `<b>${winNames}</b>` }) : t('Nobody voted this time')}
@@ -964,12 +994,11 @@
       const hostBar = [];
       if (isHost && v.submittedCount > 0 && v.submittedCount < v.eligibleCount)
         hostBar.push(`<button class="btn small" data-a="force">${t('Stop waiting — judge now')}</button>`);
-      if (isHost) hostBar.push(`<button class="btn small ghost" data-a="skip">${t('Skip round')}</button>`);
       if (me.isCzar && v.submittedCount === 0) hostBar.unshift(`<button class="btn small ghost" data-a="redraw">${t('Draw a different black card')}</button>`);
       const bar = hostBar.length ? `<div class="bar">${hostBar.join('')}</div>` : '';
 
       const starBtn = me.stars
-        ? `<p class="center"><button class="btn small starbtn" data-a="swap-hand">&#11088; ${t('Use a star for a brand-new hand (you have {n})', { n: me.stars })}</button></p>`
+        ? `<p class="center"><button class="btn small starbtn" data-a="swap-hand">&#11088; ${t('Use a star for a brand-new hand ({n})', { n: me.stars })}</button></p>`
         : '';
       const dimHand = `<h3 class="sub">${t('Your hand')}</h3><div class="hand">${me.hand.map((c) => whiteCardHTML(c, { dim: true })).join('')}</div>`;
       if (me.isCzar) {
@@ -1028,7 +1057,6 @@
             }</button></div>${A.rank.length ? `<p class="center"><button class="link" data-a="rank-clear">${t('Start over')}</button></p>` : ''}`
           : `<div class="dock"><button class="btn primary wide" data-a="reveal">${t('Reveal answer {a} of {b}', { a: v.revealed + 1, b: n })}</button></div>`;
       }
-      if (isHost) html += `<div class="bar"><button class="btn small ghost" data-a="skip">${t('Skip round')}</button></div>`;
       return html;
     }
 
@@ -1049,24 +1077,15 @@
     }
 
     if (v.phase === 'gameover') {
-      let html = gameStarsHTML() + `<h3 class="sub">${t('Final scores')}</h3>` + scoreListHTML(false);
+      let html = `<h3 class="sub">${t('Final scores')}</h3>` + scoreListHTML(false);
       html += isHost
         ? `<div class="dock"><button class="btn primary wide" data-a="start"${v.players.length < 3 ? ' disabled' : ''}>${t(
             'Play again'
-          )}</button></div><p class="fine center">${t('Same players, scores reset. New people can still join with the link.')}</p>`
+          )}</button></div>`
         : `<p class="waiting">${t('Waiting for the host to start a new game…')}</p>`;
       return html;
     }
     return '';
-  }
-
-  // Most crowd-vote stars over the whole game
-  function gameStarsHTML() {
-    const v = A.view;
-    const max = Math.max(0, ...v.players.map((p) => p.crowdWins || 0));
-    if (!max) return '';
-    const favNames = v.players.filter((p) => p.crowdWins === max).map((p) => who(p)).join(' & ');
-    return `<div class="votebar done">&#11088; ${t('Crowd favorite of the game: {names} ({n} stars)', { names: `<b>${favNames}</b>`, n: max })}</div>`;
   }
 
   function scoreListHTML(withControls) {
@@ -1088,7 +1107,7 @@
             ? `<button class="x" data-a="kick" data-id="${p.id}" aria-label="${t('Remove')}">&times;</button>`
             : '';
         const stars = p.stars ? `<span class="stars">&#11088;${p.stars}</span>` : '';
-        return `<li class="${p.id === me.id ? 'me' : ''}${p.connected ? '' : ' off'}${v.phase === 'gameover' && v.winner && p.score === top ? ' lead' : ''}"><span class="nm">${who(p)}${p.bot ? ' &#129302;' : ''}${tags}</span>${st}${stars}<b class="pts">${p.score}${v.phase !== 'lobby' ? `<small>/${v.target}</small>` : ''}</b>${kick}</li>`;
+        return `<li class="${p.id === me.id ? 'me' : ''}${p.connected ? '' : ' off'}${v.phase === 'gameover' && v.winner && p.score === top ? ' lead' : ''}"><span class="nm">${who(p)}${p.bot ? ' &#129302;' : ''}${tags}</span>${st}${stars}<b class="pts">${p.score}</b>${kick}</li>`;
       })
       .join('');
     return `<ul class="scores">${rows}</ul>`;
@@ -1097,7 +1116,7 @@
   // "First to N points" is only known once the game starts (it depends on how many people joined).
   function targetLine(v) {
     if (v.phase === 'lobby') return '';
-    return `<p class="fine">${t('First to {n} points wins', { n: v.target })}${v.round ? ' &middot; ' + t('Round {n}', { n: v.round }) : ''}</p>`;
+    return `<p class="fine">${t('First to {n} points wins', { n: v.target })}</p>`;
   }
 
   function scoresHTML() {
@@ -1117,7 +1136,11 @@
       const gameMenu = `${me.isHost && running ? `<button class="btn wide" data-a="skip">${t('Skip this round')}</button><button class="btn wide" data-a="end">${t('End game now')}</button>` : ''}
         ${
           A.mode === 'host'
-            ? `${A.display && running ? `<button class="btn wide" data-a="end">${t('End game now')}</button>` : ''}`
+            ? `${
+                A.display && running
+                  ? `<button class="btn wide" data-a="skip">${t('Skip this round')}</button><button class="btn wide" data-a="end">${t('End game now')}</button>`
+                  : ''
+              }`
             : A.display
             ? `<button class="btn wide danger" data-a="home">${t('Stop showing this game')}</button>`
             : `<button class="btn wide danger" data-a="leave">${t('Leave game')}</button>`
@@ -1194,7 +1217,7 @@
     if (v.phase === 'reveal') {
       const r = v.result;
       const waiting = !v.vote && A.mode !== 'host';
-      return `<div class="tv-status win">&#127942; ${t('{name} wins the round!', { name: `<b>${whoId(r.winnerId, r.winnerName)}</b>` })}</div>
+      return `<div class="tv-status win">&#127942; ${r.anonymous ? t("The Judge's pick") : t('{name} wins the round!', { name: `<b>${whoId(r.winnerId, r.winnerName)}</b>` })}</div>
         <div class="tv-card">${blackCardHTML(r.black, winningCards(r))}</div>
         <div class="tv-vote">${crowdLine()}</div>
         <div class="tv-results">${resultsHTML(r)}</div>
@@ -1202,7 +1225,6 @@
     }
     if (v.phase === 'gameover') {
       return `<div class="trophy"><div class="big">&#127942;</div><h1 class="tv-winner">${v.winner ? t('{name} wins!', { name: esc(v.winner) }) : t('Game over')}</h1></div>
-        <div class="tv-vote">${gameStarsHTML()}</div>
         <div class="tv-results">${scoreListHTML(false)}</div>
         ${A.mode === 'host' ? '' : `<p class="tv-wait">${t('Waiting for the host to start a new game…')}</p>`}`;
     }
@@ -1221,10 +1243,8 @@
     if (v.phase === 'playing') {
       const b = [];
       if (v.submittedCount > 0 && v.submittedCount < v.eligibleCount) b.push(`<button class="btn small" data-a="force">${t('Stop waiting — judge now')}</button>`);
-      b.push(`<button class="btn small ghost" data-a="skip">${t('Skip round')}</button>`);
       return `<div class="tv-controls">${b.join('')}</div>`;
     }
-    if (v.phase === 'judging') return `<div class="tv-controls"><button class="btn small ghost" data-a="skip">${t('Skip round')}</button></div>`;
     if (v.phase === 'reveal')
       return `<div class="tv-controls"><button class="btn ${v.vote && v.vote.open ? 'ghost' : 'primary'}" data-a="next">${
         v.vote && v.vote.open ? t('Skip voting — next round') : t('Next round')
@@ -1285,7 +1305,12 @@
       }
       case 'join': {
         const n = readName();
-        if (n) startClient();
+        if (!n) break;
+        if (!A.emoji) {
+          toast(t('Pick an emoji first'), 'err');
+          break;
+        }
+        startClient();
         break;
       }
       case 'join-tv': {
