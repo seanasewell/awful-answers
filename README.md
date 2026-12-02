@@ -155,6 +155,17 @@ The official Cards Against Humanity card text is released under a Creative Commo
 
 Change `GAME_NAME` at the top of `js/app.js` and the `<title>` in `index.html`.
 
+## Developer tools
+
+Add `?dev=1` to the link, for example `https://seanasewell.github.io/awful-answers/?dev=1`, then start a game. The host's screen gets a 🛠 **Dev** button in the bottom-left corner. It isn't shown to anyone else, and it's hidden on the normal link.
+
+- **Bot players:** add 1, 3 or 8 bots (🤖 Karen, Chad, Gary…) or remove them all. Bots play cards, judge as Card Czar, rank answers and vote by themselves.
+- **Speed:** slow, normal, fast or instant. You can also turn auto-play off and press **Bots act now** to step through a round.
+- **End vote timer:** skip the crowd-vote countdown.
+- **Move a piece:** pick any player and move them −1, +1, +3 or straight to the finish. Use it to test special spaces and the end screen.
+
+Bots live in the host's browser and count as real players, so the board length, name cards and scoring all react to them.
+
 ## Good to know
 
 - **Connectivity:** people on the same Wi-Fi almost always connect fine. Players on cellular data usually work too. On some very strict networks (some corporate Wi-Fi, a few mobile carriers) a direct connection can't be made, and that player will see "Reconnecting…". Moving to the shared Wi-Fi fixes it.

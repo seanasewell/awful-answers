@@ -130,7 +130,7 @@
     A.game = Engine.Game.fromJSON(hs.game, window.DECKS);
     const me = A.game.player(A.hostPid);
     A.name = me ? me.name : '';
-    for (const p of A.game.s.players) p.connected = p.id === A.hostPid;
+    for (const p of A.game.s.players) p.connected = p.id === A.hostPid || !!p.bot;
     A.fresh = false;
     startHostNet();
     toast(t('Game restored — players will reconnect automatically.'));
@@ -184,7 +184,10 @@
     // Timers: crowd vote countdown and auto next round.
     clearInterval(H.tick);
     H.tick = setInterval(() => {
-      if (A.game && A.game.tick(Date.now())) changed();
+      if (!A.game) return;
+      let ch = A.game.tick(Date.now());
+      if (DEV && Bots.auto && botStep(false)) ch = true;
+      if (ch) changed();
     }, 400);
   }
 
@@ -315,6 +318,99 @@
     LS.del('aa-host-' + A.code);
     A.net = null;
     resetToHome();
+  }
+
+  // ---------------- DEVELOPER TOOLS (open the game with ?dev=1) ----------------
+  // Bots are fake players that live in the host's browser and play by themselves.
+  const DEV = new URLSearchParams(location.search).has('dev');
+  const BOT_NAMES = ['Karen', 'Chad', 'Gary', 'Brenda', 'Doug', 'Tammy', 'Kevin', 'Linda', 'Todd', 'Deb', 'Rick', 'Crystal', 'Dwayne', 'Becky', 'Larry', 'Sheila', 'Bubba', 'Janet', 'Randy', 'Trish'];
+  const SPEEDS = { slow: 2.5, normal: 1, fast: 0.35, instant: 0.03 };
+  const Bots = { auto: true, speed: 'normal', open: false, wait: {}, seen: {}, moveId: '' };
+
+  function addBots(n) {
+    const g = A.game;
+    for (let i = 0; i < n; i++) {
+      const used = new Set(g.s.players.map((p) => p.name.toLowerCase()));
+      let name = BOT_NAMES.find((x) => !used.has(x.toLowerCase())) || 'Bot ' + (g.s.players.length + 1);
+      while (used.has(name.toLowerCase())) name += '2';
+      const r = g.join(name);
+      if (r.ok) r.player.bot = true;
+    }
+    changed();
+  }
+
+  function removeBots() {
+    for (const p of A.game.s.players.filter((x) => x.bot)) A.game.remove(myHostId(), p.id);
+    changed();
+  }
+
+  // One pass over the bots. Each bot waits a moment at the start of every phase so people can follow along.
+  function botStep(force) {
+    const g = A.game;
+    if (!g) return false;
+    const s = g.s;
+    const now = Date.now();
+    const mult = SPEEDS[Bots.speed] || 1;
+    let did = false;
+    for (const p of s.players.filter((x) => x.bot)) {
+      const key = s.phase + ':' + s.round + ':' + s.revealed;
+      if (!force && Bots.seen[p.id] !== key) {
+        Bots.seen[p.id] = key;
+        Bots.wait[p.id] = now + (700 + Math.random() * 1800) * mult;
+        continue;
+      }
+      if (!force && now < (Bots.wait[p.id] || 0)) continue;
+      if (s.phase === 'playing' && p.id !== s.czarId && !s.submissions[p.id] && !s.sittingOut[p.id]) {
+        const b = g.blackCard();
+        const hand = Engine.shuffle(p.hand.slice());
+        if (hand.length >= b.pick && g.submit(p.id, hand.slice(0, b.pick)).ok) did = true;
+      } else if (s.phase === 'judging' && p.id === s.czarId) {
+        if (s.revealed < s.judgeOrder.length) g.revealNext(p.id);
+        else g.pick(p.id, Engine.shuffle([...s.judgeOrder.keys()]).slice(0, g.places()));
+        did = true;
+      } else if (s.phase === 'reveal') {
+        if (s.vote && s.vote.open && !s.vote.votes[p.id]) {
+          const opts = s.result.entries.filter((e) => e.playerId !== p.id);
+          if (opts.length) {
+            g.castVote(p.id, opts[Math.floor(Math.random() * opts.length)].playerId);
+            did = true;
+          }
+        } else if (!s.vote && p.id === s.czarId) {
+          g.nextRound(p.id);
+          did = true;
+        }
+      }
+      if (did) Bots.wait[p.id] = now + (900 + Math.random() * 1500) * mult;
+    }
+    return did;
+  }
+
+  function devHTML() {
+    if (!DEV || A.mode !== 'host' || A.screen !== 'game' || !A.game) return '';
+    if (!Bots.open) return `<button class="devbtn" data-a="dev-toggle">&#128736; Dev</button>`;
+    const ps = A.game.s.players;
+    const speedOpts = Object.keys(SPEEDS)
+      .map((k) => `<option value="${k}"${k === Bots.speed ? ' selected' : ''}>${k}</option>`)
+      .join('');
+    const moveOpts = ps.map((p) => `<option value="${p.id}"${p.id === Bots.moveId ? ' selected' : ''}>${esc(p.name)}${p.bot ? ' &#129302;' : ''}</option>`).join('');
+    return `<div class="devpanel">
+      <div class="devhead"><b>&#128736; Developer tools</b><button class="x" data-a="dev-toggle" aria-label="Close">&times;</button></div>
+      <div class="devlbl">Bot players</div>
+      <div class="devrow"><button class="btn small" data-a="dev-add" data-n="1">+1 bot</button><button class="btn small" data-a="dev-add" data-n="3">+3</button><button class="btn small" data-a="dev-add" data-n="8">+8</button><button class="btn small ghost" data-a="dev-remove">Remove bots</button></div>
+      <label class="devchk"><input type="checkbox" data-dev="auto"${Bots.auto ? ' checked' : ''}> Bots play by themselves</label>
+      <label class="devchk">Speed <select data-dev="speed">${speedOpts}</select></label>
+      <div class="devrow"><button class="btn small" data-a="dev-step">Bots act now</button><button class="btn small" data-a="dev-closevote">End vote timer</button></div>
+      <div class="devlbl">Move a piece</div>
+      <div class="devrow"><select data-dev="moveId">${moveOpts}</select></div>
+      <div class="devrow"><button class="btn small" data-a="dev-move" data-n="-1">&minus;1</button><button class="btn small" data-a="dev-move" data-n="1">+1</button><button class="btn small" data-a="dev-move" data-n="3">+3</button><button class="btn small" data-a="dev-move" data-n="99">To finish</button></div>
+      <div id="devstat" class="fine"></div>
+    </div>`;
+  }
+  function devStat() {
+    const g = A.game;
+    if (!g) return '';
+    const bots = g.s.players.filter((p) => p.bot).length;
+    return `${g.s.players.length} players (${bots} bots) &middot; ${g.s.phase} &middot; round ${g.s.round}`;
   }
 
   // ---------------- CLIENT ----------------
@@ -595,6 +691,8 @@
   }
 
   function refresh() {
+    patch('dev', devHTML());
+    patch('devstat', devStat());
     if (A.screen === 'connecting') return patch('connmsg', connMsg());
     if (A.screen !== 'game' || !A.view) return;
     document.body.classList.toggle('tvmode', A.display);
@@ -879,7 +977,7 @@
       const list = v.players
         .map(
           (p) =>
-            `<li class="${p.connected ? '' : 'off'}">${esc(p.name)}${p.isHost ? ` <i class="tag">${t('host')}</i>` : ''}${
+            `<li class="${p.connected ? '' : 'off'}">${esc(p.name)}${p.bot ? ' &#129302;' : ''}${p.isHost ? ` <i class="tag">${t('host')}</i>` : ''}${
               p.id === me.id ? ` <i class="tag you">${t('you')}</i>` : ''
             }${isHost && !p.isHost ? `<button class="x" data-a="kick" data-id="${p.id}" aria-label="${t('Remove')}">&times;</button>` : ''}</li>`
         )
@@ -1027,7 +1125,7 @@
         const dot = v.board ? `<span class="dot" style="background:${Board.colorOf(v, p.id)}"></span>` : '';
         return `<li class="${p.id === me.id ? 'me' : ''}${p.connected ? '' : ' off'}${v.phase === 'gameover' && v.winner && p.pos === top ? ' lead' : ''}">${dot}<span class="nm">${esc(
           p.name
-        )}${tags}</span>${st}${stars}<b class="pts">${p.pos}${v.board ? `<small>/${v.target}</small>` : ''}</b>${kick}</li>`;
+        )}${p.bot ? ' &#129302;' : ''}${tags}</span>${st}${stars}<b class="pts">${p.pos}${v.board ? `<small>/${v.target}</small>` : ''}</b>${kick}</li>`;
       })
       .join('');
     return `<ul class="scores">${rows}</ul>`;
@@ -1086,7 +1184,7 @@
     const czName = `<b>${esc(cz ? cz.name : '?')}</b>`;
     const url = shareUrl();
     if (v.phase === 'lobby') {
-      const chips = v.players.map((p) => `<span class="chip${p.connected ? '' : ' off'}">${esc(p.name)}</span>`).join('');
+      const chips = v.players.map((p) => `<span class="chip${p.connected ? '' : ' off'}">${esc(p.name)}${p.bot ? ' &#129302;' : ''}</span>`).join('');
       return `<div class="tv-lobby">
         <div class="tv-title">${GAME_NAME}<span>${t('A party game for horrible people')}</span></div>
         <div class="tv-invite"><div class="qr">${qrSVG(url)}</div>
@@ -1244,6 +1342,31 @@
       case 'home':
         resetToHome();
         break;
+      case 'dev-toggle':
+        Bots.open = !Bots.open;
+        refresh();
+        break;
+      case 'dev-add':
+        addBots(Number(b.dataset.n) || 1);
+        break;
+      case 'dev-remove':
+        removeBots();
+        break;
+      case 'dev-step':
+        botStep(true);
+        changed();
+        break;
+      case 'dev-closevote':
+        if (A.game.s.vote && A.game.s.vote.open) A.game._closeVote();
+        changed();
+        break;
+      case 'dev-move': {
+        const id = Bots.moveId || (A.game.s.players[0] || {}).id;
+        const r = A.game.devMove(id, Number(b.dataset.n));
+        if (!r.ok) toast(msg(r.error), 'err');
+        changed();
+        break;
+      }
       case 'sound-on':
         Sounds.unlock();
         Sounds.play('ding');
@@ -1377,6 +1500,13 @@
         // force a full redraw in the new language
         render();
       } else render();
+      return;
+    }
+    const dv = e.target.closest('[data-dev]');
+    if (dv) {
+      const k = dv.dataset.dev;
+      Bots[k] = dv.type === 'checkbox' ? dv.checked : dv.value;
+      refresh();
       return;
     }
     const s = e.target.closest('[data-setting]');

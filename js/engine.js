@@ -733,6 +733,25 @@
       return { ok: true };
     }
 
+    // ---------- developer tools ----------
+    // Move a piece by hand (landing on a special space still triggers it).
+    devMove(id, steps) {
+      const pl = this.player(id);
+      if (!pl || !this.s.board || this.s.phase === 'lobby' || this.s.phase === 'gameover') return fail('Game not running.');
+      const log = [];
+      const f = this._move(pl, steps, log);
+      if (f) {
+        this.s.winnerId = f.id;
+        this.s.phase = 'gameover';
+        this.s.vote = null;
+        this._bump('{name} reached the finish and wins the game!', { name: f.name });
+      } else {
+        const ev = log.find((m) => m.type !== 'move');
+        this._bump(ev ? '{name} landed on a special space' : '{name} moved', { name: pl.name });
+      }
+      return { ok: true, log };
+    }
+
     // ---------- the board ----------
     // Move a player forward (or back). Returns the player if they reached the finish.
     _move(pl, steps, log) {
@@ -997,6 +1016,7 @@
           score: p.score,
           pos: p.pos || 0,
           stars: p.stars || 0,
+          bot: !!p.bot,
           connected: p.connected,
           submitted: !!s.submissions[p.id],
           sittingOut: !!s.sittingOut[p.id],
