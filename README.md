@@ -32,8 +32,8 @@ A Cards Against Humanity–style party game you can play on your phones from a G
 
 ## How to play
 
-1. On a **laptop** connected to your TV (HDMI cable or casting), open the link, type your name, and tap **Start a new game**. That screen becomes the TV, with a QR code and the scores. Then scan the QR code with your phone and enter the same name to take your seat. As the first player, you get host controls on your phone.
-2. **Everyone else:** scan the QR code on the TV, enter a name, and tap **Join**.
+1. On a **laptop** connected to your TV (HDMI cable or casting), open the link and tap **Start a new game**. That screen becomes the TV, with a QR code and the scores. The laptop just runs the game. It isn't a player.
+2. **Players:** scan the QR code on the TV, enter a name, pick an emoji, and tap **Join**. The first person to join gets host controls on their phone.
 3. When at least 3 people are in, tap **Start game**, either on the laptop or on the phone of the first person who joined (they get host controls).
 4. **Keep the laptop's game screen open.** That screen runs the game, and if it goes to sleep the game pauses until it's back.
 

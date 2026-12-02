@@ -115,14 +115,7 @@
     if (display) {
       A.game.setDisplayHost();
       A.hostPid = null;
-      // The person starting the game gets a seat right away. They claim it by
-      // scanning the QR code on their phone and entering the same name.
-      if (name) {
-        A.name = name;
-        LS.set('aa-name', name);
-        const r = A.game.join(name, null, A.emoji);
-        if (r.ok) A.game.setConnected(r.player.id, false);
-      }
+      // The laptop/TV just runs the game; the person starting it isn't a player.
     } else {
       A.name = name;
       LS.set('aa-name', name);
@@ -772,9 +765,6 @@
 
   function homeHTML() {
     return `<div class="welcome"><div class="langrow">${langPicker()}</div>${logoHTML()}
-      <label class="lbl">${t('Your name')}</label>
-      <input id="name" class="inp" maxlength="20" autocomplete="nickname" placeholder="${t('e.g. Sam')}" value="${esc(A.name)}">
-      ${emojiPicker()}
       <button class="btn primary wide" data-a="create-tv">${t('Start a new game')}</button>
     </div>`;
   }
@@ -1314,11 +1304,9 @@
         if (n) createHost(n);
         break;
       }
-      case 'create-tv': {
-        const n = readName();
-        if (n) createHost(n, true);
+      case 'create-tv':
+        createHost(null, true);
         break;
-      }
       case 'join-code': {
         const n = readName();
         const code = ($('#code').value || '').toUpperCase().replace(/[^A-Z]/g, '');
