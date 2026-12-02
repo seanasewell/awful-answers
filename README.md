@@ -6,7 +6,7 @@ A Cards Against Humanity–style party game you can play on your phones from a G
 
 - No server or account needed. The host's browser runs the game, and players connect to it directly (WebRTC via [PeerJS](https://peerjs.com)).
 - There's no player limit. People can join before the game starts or partway through.
-- There's a **game board**. The Czar awards 🥇🥈🥉 places, points move your piece, special spaces mess with everyone, and the first to reach the finish wins.
+- The Czar awards 🥇🥈🥉 places each round (3, 2 and 1 points), and the first to the target score wins.
 - If someone's phone sleeps or they refresh, they reconnect automatically with their hand and points.
 - If the host refreshes, the game is restored from their browser.
 - **English deck:** 695 white and 216 black cards, plus name cards. **Spanish deck:** 157 white and 62 black cards. The host can add custom cards in the lobby.
@@ -32,7 +32,7 @@ A Cards Against Humanity–style party game you can play on your phones from a G
 
 ## How to play
 
-1. On a **laptop** connected to your TV (HDMI cable or casting), open the link and tap **Start a new game**. That screen becomes the TV. It shows a QR code, the room code, the board and the scores.
+1. On a **laptop** connected to your TV (HDMI cable or casting), open the link and tap **Start a new game**. That screen becomes the TV. It shows a QR code, the room code and the scores.
 2. **Everyone else:** scan the QR code on the TV (or open the link and type the code), enter a name, and tap **Join**.
 3. When at least 3 people are in, tap **Start game**, either on the laptop or on the phone of the first person who joined (they get host controls).
 4. **Keep the laptop's game screen open.** That screen runs the game, and if it goes to sleep the game pauses until it's back.
@@ -57,23 +57,6 @@ The TV shows the big QR code, the black card, who has played, the answers and th
 
 **Already playing on phones?** Open the ☰ menu, copy the **Put it on a TV** link, and open it on the laptop or TV. It joins as a viewer and isn't counted as a player.
 
-## The board
-
-Everyone starts in 🛋️ **Mom's Basement**. The first player to reach 👑 **Peak Horrible** wins. Landing on a special space (by moving forward) triggers it:
-
-| Space | What happens |
-|---|---|
-| 🚀 Bad Influence | Jump ahead 2 |
-| 🍌 Walk of Shame | Slide back 2 |
-| 🦝 Petty Theft | Steal 1 space from the leader |
-| 🔀 Plot Twist | Swap places with the player just ahead of you |
-| 🔥 Group Roast | Everyone ahead of you goes back 1 |
-| 🔄 Fresh Start | Get a brand-new hand |
-
-The special spaces are shuffled into new spots every game. On the TV, the board sits beside the cards and you can watch the pieces move. On phones, it shows after each round, or tap **Board** at the top.
-
-People who join mid-game start level with whoever is in last place.
-
 ## Settings (host, in the lobby)
 
 The host can change only three things:
@@ -90,18 +73,19 @@ The host can change only three things:
 
 Everything else is a fixed rule:
 
-- **Board length:** set automatically for the number of players, so a game runs about 12 rounds.
-  - 13 spaces for 3 players
+- **Points to win:** set automatically for the number of players, so a game runs about 12 rounds.
+  - 13 points for 3 players
   - 20 for 4
   - 18 for 5
   - 16 for 6
-  - 14 for 7–8
-  - 12 for 9–10
-  - 11 for 11 or more
-- **Special spaces:** always on.
+  - 15 for 7–8
+  - 13 for 9–10
+  - 12 for 11 or more
+
+  People who join mid-game start level with whoever is in last place.
 - **Reveals:** the Czar always reveals answers one at a time.
 - **One answer per black card:** there are no Pick 2 / Pick 3 cards.
-- **Crowd vote:** 15 seconds after every round. The crowd favorite earns a ⭐ (ties all earn one). **A ⭐ can be spent to swap up to 3 cards in your hand.** Tap "Use a star" while cards are being played.
+- **Crowd vote:** 20 seconds after every round. The crowd favorite earns a ⭐ (ties all earn one) but no points. **Spend a ⭐ any round to swap your whole hand for 10 brand-new cards.** Tap "Use a star for a brand-new hand".
 - **Sound effects:** answers with certain words make a sound when revealed.
   - Fart, burp, toilet, kiss, wolf-whistle (sexy/naked)
   - Explosion, police siren, cash register, dog bark, bees
@@ -130,14 +114,14 @@ To write your own, add them to the `personalWhite` / `personalBlack` lists in `j
 - Each round, one player is the **Card Czar**. The Czar reads the black card out loud and doesn't play.
 - Everyone else plays one white card.
 - Once everyone has played, the Czar reveals the answers one at a time (no names) and reads each one out.
-- The Czar ranks the answers, and each place moves that player's piece:
-  - 🥇 1st place: 3 spaces
-  - 🥈 2nd place: 2 spaces
-  - 🥉 3rd place: 1 space
+- The Czar ranks the answers, and each place earns points:
+  - 🥇 1st place: 3 points
+  - 🥈 2nd place: 2 points
+  - 🥉 3rd place: 1 point
 
   With only two answers (like a 3-player game), it's 🥇 2 and 🥈 1.
 - Hands refill to 10 and the Czar role passes to the next player.
-- The first piece to reach 👑 Peak Horrible, the finish, wins.
+- The first player to reach the target score wins.
 
 
 **Host controls:**
@@ -165,9 +149,9 @@ While you're testing, the screen that starts the game (the TV/laptop) shows a �
 - **Bot players:** add 1, 3 or 8 bots (🤖 Karen, Chad, Gary…) or remove them all. Bots play cards, judge as Card Czar, rank answers and vote by themselves.
 - **Speed:** slow, normal, fast or instant. You can also turn auto-play off and press **Bots act now** to step through a round.
 - **End vote timer:** skip the crowd-vote countdown.
-- **Move a piece:** pick any player and move them −1, +1, +3 or straight to the finish. Use it to test special spaces and the end screen.
+- **Give points:** pick any player and give them −1, +1 or +3 points, or make them win. Use it to test the end screen.
 
-Bots live in the host's browser and count as real players, so the board length, name cards, scoring and stars all react to them.
+Bots live in the host's browser and count as real players, so the points target, name cards, scoring and stars all react to them.
 
 ## Good to know
 

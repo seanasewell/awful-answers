@@ -3,7 +3,7 @@ const assert = require('assert');
 global.window = {};
 require(__dirname + '/../js/cards.js');
 require(__dirname + '/../js/cards_es.js');
-const { Game, autoBoard, placePoints } = require(__dirname + '/../js/engine.js');
+const { Game, autoTarget, placePoints } = require(__dirname + '/../js/engine.js');
 const DECKS = window.DECKS;
 
 function check(g) {
@@ -54,8 +54,8 @@ assert.deepStrictEqual(placePoints(5), [3, 2, 1]);
 assert.deepStrictEqual(placePoints(3), [3, 2, 1]);
 assert.deepStrictEqual(placePoints(2), [2, 1]);
 assert.deepStrictEqual(placePoints(1), [1]);
-// board length shrinks with more players
-assert.ok(autoBoard(4) > autoBoard(8) && autoBoard(8) > autoBoard(12));
+// points to win drop with more players
+assert.ok(autoTarget(4) > autoTarget(6) && autoTarget(6) > autoTarget(8) && autoTarget(8) > autoTarget(12));
 
 // ---- many full games across settings
 let games = 0;
@@ -69,10 +69,10 @@ for (let trial = 0; trial < 160; trial++) {
   const lang = trial % 5 === 0 ? 'es' : 'en';
   g.updateSettings(host, { level, lang, _test: trial % 2 ? {} : { vote: 0 } });
   assert.ok(g.start(host).ok);
-  assert.strictEqual(g.target(), autoBoard(n));
-  assert.strictEqual(g.s.board.spaces.length, autoBoard(n) + 1);
+  assert.strictEqual(g.target(), autoTarget(n));
+  assert.ok(!g.s.board, 'no game board');
   assert.ok(g.deck.black.every((b) => b.pick === 1), 'never any pick-2 cards');
-  assert.strictEqual(g.s.settings.vote, trial % 2 ? 15 : 0);
+  assert.strictEqual(g.s.settings.vote, trial % 2 ? 20 : 0);
   let guard = 0;
   let now = 1e12;
   while (g.s.phase !== 'gameover' && guard++ < 400) {
@@ -115,8 +115,9 @@ for (let trial = 0; trial < 160; trial++) {
   }
   assert.strictEqual(g.s.phase, 'gameover');
   const w = g.player(g.s.winnerId);
-  assert.ok(w.pos >= g.target(), 'winner reached the finish');
-  for (const p of g.s.players) assert.ok(p.pos >= 0 && p.pos <= g.target());
+  assert.ok(w.score >= g.target(), 'winner reached the target score');
+  for (const p of g.s.players) assert.ok(p.score >= 0);
+  assert.ok(g.s.players.every((p) => p.id === w.id || p.score <= w.score), 'winner has the top score');
   games++;
   const g2 = Game.fromJSON(JSON.parse(JSON.stringify(g.toJSON())), DECKS);
   assert.ok(g2.start(host).ok);
@@ -147,9 +148,8 @@ for (let trial = 0; trial < 160; trial++) {
   g.join('D');
   // players can't change the vote timer or other locked rules
   g.updateSettings(h, { vote: 45, reboot: true, multi: true, boardLength: 30, boardEvents: false });
-  assert.strictEqual(g.s.settings.vote, 15);
-  assert.strictEqual(g.s.settings.boardLength, 'auto');
-  assert.strictEqual(g.s.settings.boardEvents, true);
+  assert.strictEqual(g.s.settings.vote, 20);
+  assert.strictEqual(g.s.settings.vote, 20 === g.s.settings.vote ? 20 : -1, 'vote is 20 seconds');
   g.start(h);
   playRound(g);
   const entries = g.s.result.entries;
@@ -162,18 +162,16 @@ for (let trial = 0; trial < 160; trial++) {
   assert.ok(g.s.result.crowd.winners.length >= 1);
   const fav = g.player(g.s.result.crowd.winners[0].id);
   assert.ok(fav.stars >= 1);
-  const posBefore = fav.pos;
-  assert.strictEqual(fav.pos, posBefore, 'crowd favorite does not move');
-  // spend the star: swap up to 3 cards
-  const old = fav.hand.slice(0, 3);
-  const handSize = fav.hand.length;
-  assert.strictEqual(g.swapCards(fav.id, fav.hand.slice(0, 4)).ok, false, 'max 3');
-  assert.ok(g.swapCards(fav.id, old).ok);
-  assert.strictEqual(fav.hand.length, handSize);
-  assert.ok(!old.some((c) => fav.hand.includes(c)), 'swapped cards are gone');
+  const scoreBefore = fav.score;
+  assert.strictEqual(fav.score, scoreBefore, 'crowd favorite gets no points');
+  // spend the star: a whole new hand
+  const old = fav.hand.slice();
+  assert.ok(g.swapHand(fav.id).ok);
+  assert.ok(fav.hand.length >= old.length && fav.hand.length >= 10);
+  assert.ok(!old.some((c) => fav.hand.includes(c)), 'every card replaced');
   assert.strictEqual(fav.stars, 0);
   assert.strictEqual(fav.crowdWins, 1);
-  assert.strictEqual(g.swapCards(fav.id, fav.hand.slice(0, 1)).ok, false, 'no stars left');
+  assert.strictEqual(g.swapHand(fav.id).ok, false, 'no stars left');
   check(g);
 }
 
@@ -219,30 +217,16 @@ for (let trial = 0; trial < 160; trial++) {
   assert.strictEqual(g.start(h).ok, false);
 }
 
-// ---- special spaces do what they say
+// ---- dev points can end the game
 {
   const g = new Game(DECKS);
   const h = g.join('A').player.id;
   g.join('B');
   g.join('C');
   g.start(h);
-  const [a, b, c] = g.s.players;
-  const L = g.s.board.length;
-  const land = (p, type, pos) => {
-    g.s.board.spaces[pos] = type;
-    const log = [];
-    p.pos = pos - 1;
-    g._move(p, 1, log);
-    return log;
-  };
-  a.pos = 0; b.pos = 8; c.pos = 3;
-  land(a, 'boost', 5); assert.strictEqual(a.pos, 7, 'boost +2');
-  land(a, 'slip', 5); assert.strictEqual(a.pos, 3, 'slip -2');
-  b.pos = 8; land(a, 'steal', 4); assert.strictEqual(a.pos, 5); assert.strictEqual(b.pos, 7, 'steal from leader');
-  c.pos = 3; b.pos = 9; land(a, 'swap', 6); assert.strictEqual(a.pos, 9); assert.strictEqual(b.pos, 6, 'swap with next ahead');
-  a.pos = 1; b.pos = 7; c.pos = 5; land(a, 'chaos', 2); assert.deepStrictEqual([b.pos, c.pos], [6, 4], 'everyone ahead back 1');
-  const hand = a.hand.slice(); land(a, 'fresh', 4); assert.ok(!a.hand.some((x) => hand.includes(x)), 'fresh hand');
-  a.pos = L - 1; const log = []; assert.strictEqual(g._move(a, 3, log), a); assert.strictEqual(a.pos, L, 'finish caps at L');
+  assert.ok(g.devPoints(h, 99).ok);
+  assert.strictEqual(g.s.phase, 'gameover');
+  assert.strictEqual(g.s.winnerId, h);
 }
 
 // ---- three players: 2 answers -> 2 and 1 points
