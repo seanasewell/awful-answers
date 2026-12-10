@@ -48,6 +48,7 @@ function playRound(g, opts = {}) {
   assert.ok(g.pick(g.s.czarId, order, now).ok);
   if (g.s.vote && g.s.vote.open) {
     assert.strictEqual(g.s.phase, 'judging', 'picks stay secret during the vote');
+    assert.ok(g.s.vote.endsAt >= now + 19000, 'a full 20 seconds after the Judge locks in');
     assert.strictEqual(g.castVote(g.s.czarId, 0).ok, false, 'the Judge does not vote');
     const voters = g.s.players.filter((p) => p.id !== g.s.czarId);
     const self = voters.find((p) => g.s.judgeOrder.includes(p.id));
@@ -59,6 +60,7 @@ function playRound(g, opts = {}) {
       assert.ok(g.castVote(p.id, slot).ok);
     }
     if (g.s.vote && g.s.vote.open) {
+      assert.ok(g.s.vote.endsAt, 'the clock starts when the Judge locks in');
       now += 21000;
       assert.ok(g.tick(now), 'the vote times out');
     }
@@ -70,6 +72,13 @@ function playRound(g, opts = {}) {
     if (p) assert.strictEqual(p.score - before[pid], pts[i], 'place points');
   });
   return now;
+}
+
+// The host fast-forwards the results and starts the next round.
+function skipShow(g) {
+  g.nextRound('display');
+  if (g.s.show && g.s.show.finisherId) g.tick(Date.now() + 6000);
+  else if (g.s.phase === 'reveal') g.nextRound('display');
 }
 
 // Runs the results show to the end and checks its order: 3rd, 2nd, 1st, crowd favorite.
@@ -91,6 +100,17 @@ function runShow(g, now) {
     if (seen.length === 0) assert.deepStrictEqual(v.players.map((p) => p.score), startScores, 'scores wait for the reveal');
   }
   assert.deepStrictEqual(seen, want, 'reveal order');
+  if (g.s.phase === 'reveal') {
+    // it waits for the next Judge, as long as everyone wants
+    g.tick(now + 600000);
+    assert.strictEqual(g.s.phase, 'reveal', 'no automatic next round');
+    const nj = g._nextCzarId();
+    const other = g.s.players.find((p) => p.id !== nj && !g.isHost(p.id));
+    if (other) assert.strictEqual(g.nextRound(other.id).ok, false, 'only the next Judge starts it');
+    assert.strictEqual(g.view(nj, now).show.nextJudge.id, nj);
+    assert.ok(g.nextRound(nj).ok);
+    assert.strictEqual(g.s.czarId, nj);
+  }
   return now;
 }
 
@@ -124,10 +144,12 @@ for (let trial = 0; trial < 160; trial++) {
     if (g.s.phase === 'playing') {
       now = playRound(g, { now, voters: trial % 3 });
       rounds++;
-      if (trial % 4 === 3) {
-        const prev = g.s.czarId;
-        assert.ok(g.nextRound(prev).ok, 'the Judge can skip the show');
-        assert.ok(g.s.phase === 'gameover' || g.s.czarId !== prev);
+      if (trial % 4 === 3 && g.s.players.some((p) => g.isHost(p.id))) {
+        const host = g.s.players.find((p) => g.isHost(p.id)).id;
+        assert.ok(g.nextRound(host).ok, 'the host can fast-forward the show');
+        assert.ok(g.s.show.done);
+        if (!g.s.show.finisherId) assert.ok(g.nextRound(host).ok, 'and start the next round as a backup');
+        else g.tick(now + 6000);
       } else now = runShow(g, now);
     }
   }
@@ -198,7 +220,7 @@ for (let trial = 0; trial < 160; trial++) {
   g.start('display');
   for (let r = 0; r < 25 && g.s.phase !== 'gameover'; r++) {
     playRound(g);
-    if (g.s.phase === 'reveal') g.nextRound('display');
+    if (g.s.phase === 'reveal') skipShow(g);
   }
   const names = /Sean|Maria|Kim/;
   assert.ok(g.deck.white.some((t) => names.test(t)), 'personal white cards generated');
@@ -328,10 +350,10 @@ for (let trial = 0; trial < 160; trial++) {
   assert.strictEqual(crowd.winners[0].playerId, target);
   assert.deepStrictEqual(crowd.winners[0].voters.sort(), voters.map((p) => p.emoji).sort());
   assert.strictEqual(v.show.items[2].place, 1, '1st place comes right before the crowd favorite');
-  assert.ok(v.show.done && v.show.nextIn > 9000 && v.show.nextIn <= 10000, 'next round in 10 seconds');
-  g.tick(now + 9000);
+  assert.ok(v.show.done && v.show.nextJudge, 'waits for the next Judge');
+  g.tick(now + 60000);
   assert.strictEqual(g.s.phase, 'reveal');
-  g.tick(now + 10001);
+  assert.ok(g.nextRound(v.show.nextJudge.id).ok);
   assert.strictEqual(g.s.phase, 'playing');
 }
 

@@ -60,7 +60,7 @@
   // answers are revealed one at a time, single-answer cards only.
   const VOTE_SECONDS = 20;
   // The results show: 3rd, then 2nd, then 1st, then the crowd favorite, then a countdown.
-  const SHOW = { intro: 1800, place: 3200, first: 5000, crowd: 0, countdown: 10000, gameover: 5000 };
+  const SHOW = { intro: 1800, place: 3200, first: 5000, gameover: 5000 };
 
   const DEFAULT_SETTINGS = {
     handSize: 10,
@@ -630,7 +630,11 @@
       const ranked = slots.map((i) => this.s.judgeOrder[i]);
       if (ranked.some((pid) => !pid || !this.player(pid))) return fail('Invalid pick.');
       this.s.ranked = ranked;
-      if (this.s.vote && this.s.vote.open) this._bump('The Judge has locked in their picks');
+      const v = this.s.vote;
+      if (v && v.open) {
+        v.endsAt = now + this.s.settings.vote * 1000;
+        this._bump('The Judge locked in — {n} seconds left to vote!', { n: this.s.settings.vote });
+      }
       this._maybeFinish(now);
       return { ok: true };
     }
@@ -710,22 +714,24 @@
     // Move the results show along. Returns true if something changed.
     _stepShow(now) {
       const sh = this.s.show;
-      if (!sh || now < sh.nextAt) return false;
+      if (!sh || !(now >= sh.nextAt)) return false;
       if (sh.done) {
-        if (sh.finisherId && this.player(sh.finisherId)) {
+        if (sh.finisherId && !this.player(sh.finisherId)) sh.finisherId = null;
+        if (sh.finisherId) {
           const pl = this.player(sh.finisherId);
           this.s.winnerId = pl.id;
           this.s.phase = 'gameover';
           this.s.show = null;
           this._bump('{name} wins the game!', { name: pl.name });
-        } else this._advance();
-        return true;
+          return true;
+        }
+        return false; // the next Judge starts the next round when everyone's done laughing
       }
       sh.shown++;
       const step = sh.steps[sh.shown - 1];
       if (sh.shown >= sh.steps.length) {
         sh.done = true;
-        sh.nextAt = now + (sh.finisherId ? SHOW.gameover : SHOW.countdown);
+        sh.nextAt = sh.finisherId ? now + SHOW.gameover : Infinity;
       } else sh.nextAt = now + (step === 'p1' ? SHOW.first : SHOW.place);
       // the last step after 1st place is the crowd favorite; give 1st place its moment first
       this._bump();
@@ -758,7 +764,8 @@
         this._maybeFinish(now);
         return;
       }
-      this.s.vote = { open: true, endsAt: now + st.vote * 1000, votes: {} };
+      // No clock yet: it starts when the Judge locks in, so nobody gets rushed.
+      this.s.vote = { open: true, endsAt: null, votes: {} };
       this._bump('Crowd vote! Pick your favorite while the Judge decides.');
     }
     // slot: the answer's position on screen
@@ -802,7 +809,7 @@
     tick(now) {
       now = now || Date.now();
       const v = this.s.vote;
-      if (this.s.phase === 'judging' && v && v.open && now >= v.endsAt) {
+      if (this.s.phase === 'judging' && v && v.open && v.endsAt && now >= v.endsAt) {
         this._closeVote(now);
         return true;
       }
@@ -821,17 +828,22 @@
       this._startRound();
     }
 
-    // Skip the rest of the results show.
+    // After the results show, the next Judge starts the next round (the host can too, as a backup).
     nextRound(byId) {
       if (this.s.phase !== 'reveal') return fail('Not between rounds.');
-      if (byId !== this.s.czarId && !this.isHost(byId)) return fail('The Judge or host starts the next round.');
       const sh = this.s.show;
-      if (sh) {
+      if (sh && !sh.done) {
+        // the host can fast-forward to the full results
+        if (!this.isHost(byId)) return fail('Wait for the results.');
         sh.shown = sh.steps.length;
         sh.done = true;
-        sh.nextAt = 0;
-        this._stepShow(Date.now());
-      } else this._advance();
+        sh.nextAt = sh.finisherId ? Date.now() + SHOW.gameover : Infinity;
+        this._bump();
+        return { ok: true };
+      }
+      if (sh && sh.finisherId) return fail('Not between rounds.');
+      if (byId !== this._nextCzarId() && !this.isHost(byId)) return fail('The next Judge starts the next round.');
+      this._advance();
       return { ok: true };
     }
 
@@ -919,7 +931,11 @@
               shown: sh.shown,
               done: sh.done,
               final: !!sh.finisherId,
-              nextIn: sh.done ? Math.max(0, sh.nextAt - now) : 0,
+              nextIn: sh.done && sh.finisherId ? Math.max(0, sh.nextAt - now) : 0,
+              nextJudge: sh.done && !sh.finisherId ? (() => {
+                const nj = this.player(this._nextCzarId());
+                return nj ? { id: nj.id, name: nj.name, emoji: nj.emoji || '' } : null;
+              })() : null,
               items: shownSteps.map((st) => {
                 if (st === 'crowd') {
                   const c = s.result.crowd;
@@ -986,7 +1002,8 @@
           v && judging
             ? {
                 open: v.open,
-                remaining: v.open ? Math.max(0, v.endsAt - now) : 0,
+                timed: !!v.endsAt,
+                remaining: v.open && v.endsAt ? Math.max(0, v.endsAt - now) : 0,
                 voted: Object.keys(v.votes).length,
                 voters: this._voters().length,
                 myVote: me && v.votes[me.id] ? s.judgeOrder.indexOf(v.votes[me.id]) : null,

@@ -485,3 +485,22 @@ button.result { width: 100%; text-align: left; font: inherit; color: inherit; bo
 .show.tv .podium.crowd .votemojis { width: auto; }
 .show.tv .podium.crowd .medal { font-size: 2.2rem; }
 .show.tv .nextcd { padding: 0; }
+
+/* ---------- crowd vote line: plain text, yellow countdown (no chip) ---------- */
+.votehead { text-align: center; font-weight: 800; font-size: 1.15rem; margin: .2rem 0 .9rem; line-height: 1.4; }
+.votehead .fine { font-weight: 500; font-size: .85rem; color: var(--muted); margin-top: .2rem; }
+.votehead.done { font-weight: 600; font-size: 1rem; color: var(--muted); }
+.timer, .votebar .timer, .tv-status .timer {
+  display: inline; background: none; border: 0; padding: 0; margin-left: .45em; border-radius: 0;
+  color: inherit; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.timer .cd { color: #ffd24a; }
+
+/* ---------- after the results: the next Judge starts the next round ---------- */
+.nextcta { width: 100%; max-width: 460px; text-align: center; display: flex; flex-direction: column; gap: .6rem; padding-top: .4rem; }
+.nextcta p { margin: 0; font-weight: 700; color: #ffe27a; }
+.nextcta .btn.big { font-size: 1.15rem; padding: 1.05rem 1rem; }
+.nextcd b { color: #ffd24a; }
+
+/* ---------- toasts: card-shaped, 12px side padding ---------- */
+.toast { border-radius: var(--r); padding: .7rem 12px; }

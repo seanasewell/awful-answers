@@ -373,7 +373,7 @@
     const mult = SPEEDS[Bots.speed] || 1;
     let did = false;
     for (const p of s.players.filter((x) => x.bot)) {
-      const key = s.phase + ':' + s.round + ':' + s.revealed + ':' + !!(s.vote && s.vote.open);
+      const key = s.phase + ':' + s.round + ':' + s.revealed + ':' + !!(s.vote && s.vote.open) + ':' + !!(s.show && s.show.done);
       if (!force && Bots.seen[p.id] !== key) {
         Bots.seen[p.id] = key;
         Bots.wait[p.id] = now + (700 + Math.random() * 1800) * mult;
@@ -392,6 +392,12 @@
         const opts = [...s.judgeOrder.keys()].filter((i) => s.judgeOrder[i] !== p.id);
         if (opts.length) {
           g.castVote(p.id, opts[Math.floor(Math.random() * opts.length)]);
+          did = true;
+        }
+      } else if (s.phase === 'reveal' && s.show && s.show.done && !s.show.finisherId && p.id === g._nextCzarId()) {
+        if (Bots.wait['next:' + s.round] == null) Bots.wait['next:' + s.round] = now + 2500 * mult;
+        else if (now >= Bots.wait['next:' + s.round]) {
+          g.nextRound(p.id);
           did = true;
         }
       }
@@ -579,8 +585,8 @@
     const ids = new Set((v.me ? v.me.hand : []).map((c) => c.id));
     A.selected = A.selected.filter((id) => ids.has(id));
     // countdowns are sent as "time left" so device clocks don't matter
-    A.voteDeadline = v.vote && v.vote.open ? Date.now() + v.vote.remaining : 0;
-    A.nextDeadline = v.show && v.show.done ? Date.now() + v.show.nextIn : 0;
+    A.voteDeadline = v.vote && v.vote.open && v.vote.timed ? Date.now() + v.vote.remaining : 0;
+    A.nextDeadline = 0;
     if (v.event && v.event.at !== A.lastEventAt) {
       if (A.lastEventAt && prev) toast(msg(v.event));
       A.lastEventAt = v.event.at;
@@ -591,6 +597,8 @@
       if (v.phase === 'judging' && v.me.isCzar) buzz([60, 80, 60]);
     }
     if (prev && v.me && v.vote && v.vote.open && !(prev.vote && prev.vote.open) && !v.me.isCzar) buzz(40);
+    if (prev && v.me && !v.me.isCzar && v.vote && v.vote.timed && !(prev.vote && prev.vote.timed)) buzz([60, 40, 60]);
+    if (prev && v.me && v.show && v.show.nextJudge && v.show.nextJudge.id === v.me.id && !(prev.show && prev.show.nextJudge)) buzz([60, 40, 60]);
     if (prev && v.show && (!prev.show || prev.show.shown !== v.show.shown)) {
       const last = v.show.items[v.show.items.length - 1];
       if (last && last.kind === 'place' && last.place === 1) buzz([80, 60, 160]);
@@ -936,6 +944,17 @@
     </div>`;
   }
 
+  // After the results: only the next Judge (or the host, as a backup) starts the next round.
+  function nextRoundCTA(sh, opts) {
+    const nj = sh.nextJudge;
+    if (!nj) return '';
+    const me = A.view && A.view.me;
+    const label = `${nj.emoji ? esc(nj.emoji) + ' ' : ''}<b>${esc(nj.name)}</b>`;
+    if (!opts.tv && me && me.id === nj.id)
+      return `<div class="nextcta"><p>${t("You're the next Judge. Start when everyone's ready.")}</p><button class="btn primary wide big" data-a="next">${t('Start the next round')}</button></div>`;
+    return `<div class="nextcd">${t('Waiting for {name}, the next Judge, to start the next round', { name: label })}</div>`;
+  }
+
   // The results show: 🥉, then 🥈, then 🥇 front and center, then the ⭐ crowd favorite, then a countdown.
   function showHTML(sh, opts = {}) {
     const medal = { 1: '&#129351;', 2: '&#129352;', 3: '&#129353;' };
@@ -968,7 +987,7 @@
       const w = sh.items.find((x) => x.kind === 'place' && x.place === 1);
       foot = sh.final
         ? `<div class="nextcd final">&#127942; ${t('{name} wins the game!', { name: `<b>${esc(w ? w.name : '')}</b>` })}</div>`
-        : `<div class="nextcd">${t('Next round starts in {s}', { s: cd('next') })}</div>`;
+        : nextRoundCTA(sh, opts);
     }
     return `<div class="show${opts.tv ? ' tv' : ''}">
       <div class="show-black">${blackCardHTML(sh.black, null)}</div>
@@ -1051,8 +1070,10 @@
       const medal = ['', '&#129351;', '&#129352;', '&#129353;'];
       let html = '';
       if (allOut && vote && vote.open)
-        html += `<div class="votebar">&#11088; ${me.isCzar ? t('Everyone else is voting for the crowd favorite.') : t('Crowd vote!')} <span class="timer">&#9201; ${cd('vote')}</span></div>`;
-      else if (allOut && vote && !locked && !me.isCzar) html += `<div class="votebar done">${t('Votes are in — waiting for the Judge…')}</div>`;
+        html += `<div class="votehead">&#11088; ${me.isCzar ? t('Everyone else is voting for the crowd favorite') : t('Crowd vote')}${
+          vote.timed ? ` <span class="timer">&#9201; ${cd('vote')}</span>` : ''
+        }${!vote.timed && !me.isCzar ? `<div class="fine">${t('The {n}-second timer starts when the Judge locks in.', { n: v.settings.vote })}</div>` : ''}</div>`;
+      else if (allOut && vote && !locked && !me.isCzar) html += `<div class="votehead done">${t('Votes are in — waiting for the Judge…')}</div>`;
       html += `<div class="answers">${v.answers
         .map((cards, i) => {
           if (!cards) return `<div class="answer down"><span>${i + 1}</span></div>`;
@@ -1090,10 +1111,7 @@
     }
 
     if (v.phase === 'reveal') {
-      const canNext = me.isCzar || isHost;
       let html = '';
-      if (canNext && v.show && !v.show.final)
-        html += `<p class="center"><button class="link" data-a="next">${t('Skip to the next round')}</button></p>`;
       html += `<h3 class="sub">${t('Scores')}</h3>` + scoreListHTML(false);
       return html;
     }
@@ -1222,7 +1240,11 @@
       const vote = v.vote;
       const status = allOut
         ? vote && vote.open
-          ? `&#11088; ${t('Crowd vote! Vote on your phone while {czar} ranks the answers.', { czar: czName })} <span class="timer">&#9201; ${cd('vote')}</span>
+          ? `${
+              vote.timed
+                ? `&#11088; ${t('Crowd vote')} <span class="timer">&#9201; ${cd('vote')}</span>`
+                : `&#11088; ${t('Crowd vote! Vote on your phone while {czar} ranks the answers.', { czar: czName })}`
+            }
              <div class="tv-sub">${t('Votes: {x}/{y}', { x: `<b>${vote.voted}</b>`, y: vote.voters })} &middot; ${v.judgeLocked ? t('Judge: locked in &#10003;') : t('Judge: ranking…')}</div>`
           : v.judgeLocked
           ? t('Here come the results…')
@@ -1267,7 +1289,9 @@
     if (v.phase === 'judging' && v.vote && v.vote.open && v.revealed >= v.answers.length)
       return `<div class="tv-controls"><button class="btn small ghost" data-a="closevote">${t('End voting now')}</button></div>`;
     if (v.phase === 'reveal')
-      return v.show && !v.show.final ? `<div class="tv-controls"><button class="btn small ghost" data-a="next">${t('Skip to the next round')}</button></div>` : '';
+      return v.show && v.show.done && !v.show.final
+        ? `<div class="tv-controls"><button class="btn small ghost" data-a="next">${t('Start the next round')}</button></div>`
+        : '';
     if (v.phase === 'gameover')
       return `<div class="tv-controls"><button class="btn primary" data-a="start"${n < 3 ? ' disabled' : ''}>${t('Play again')}</button></div>`;
     return '';
