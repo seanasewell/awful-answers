@@ -285,6 +285,7 @@
       case 'closevote': return g.closeVote(pid);
       case 'next': return g.nextRound(pid);
       case 'swap': return g.swapHand(pid);
+      case 'sitout': return g.sitOut(pid);
       case 'redraw': return g.redrawBlack(pid);
       case 'skip': return g.skipRound(pid);
       case 'force': return g.forceJudging(pid);
@@ -886,6 +887,7 @@
             ? t('Rank your favorites: tap your 1st place, then 2nd{third}.', { third: v.places > 2 ? t(', then 3rd') : '' })
             : t('Tap your favorite answer to pick the winner.')
           : t('Tap Reveal to show each answer, then read it out loud. ({r}/{n})', { r: v.revealed, n });
+      if (me.sittingOut) return t("You're sitting out this round — no crowd vote for you. Fresh hand next round!");
       if (allOut && v.vote && v.vote.open)
         return v.vote.myVote != null && v.vote.myVote >= 0
           ? t('Vote in! You can change it until time runs out.')
@@ -920,6 +922,7 @@
           <p class="rule-line">${t('🥉 3rd gets 1 point')}</p>
           <p>${t('The first player to reach the points to win takes the game.')}</p>
           <p>${t("While the Judge ranks the answers, everyone else has 20 seconds to vote for the crowd favorite. Nobody sees the votes or the Judge's picks until the results show: 🥉, then 🥈, then 🥇, then the ⭐ crowd favorite. A ⭐ buys you a brand-new hand if yours sucks.")}</p>
+          <p>${t("Hate your hand and have no ⭐? Sit out a round for 10 brand-new cards — you don't play a card or vote that round.")}</p>
         </div>
       </div>`;
   }
@@ -1031,6 +1034,10 @@
       const starBtn = me.stars
         ? `<p class="center"><button class="btn small starbtn" data-a="swap-hand">&#11088; ${t('Use a star for a brand-new hand ({n})', { n: me.stars })}</button></p>`
         : '';
+      const sitBtn =
+        !me.isCzar && !me.sittingOut && !me.played
+          ? `<p class="center"><button class="btn small ghost sitbtn" data-a="sit-out">&#128260; ${t('Sit out this round for a new hand')}</button></p>`
+          : '';
       const dimHand = `<h3 class="sub">${t('Your hand')}</h3><div class="hand">${me.hand.map((c) => whiteCardHTML(c, { dim: true })).join('')}</div>`;
       if (me.isCzar) {
         html += `<div class="czarnote">${t("You don't play this round. When everyone's in, you'll pick the funniest answer.")}</div>`;
@@ -1049,7 +1056,7 @@
         return html + bar + starBtn + dimHand;
       }
       const ready = A.selected.length === 1;
-      html += starBtn;
+      html += starBtn + sitBtn;
       html += `<div class="hand">${me.hand
         .map((c) => whiteCardHTML(c, { button: true, order: A.selected.includes(c.id) ? '&#10003;' : 0 }))
         .join('')}</div>`;
@@ -1064,16 +1071,16 @@
       const n = v.answers.length;
       const allOut = v.revealed >= n;
       const vote = v.vote;
-      const voting = !!(vote && vote.open && allOut && !me.isCzar);
+      const voting = !!(vote && vote.open && allOut && !me.isCzar && !me.sittingOut);
       const locked = v.judgeLocked;
       const ranking = v.myRanking || A.rank;
       const medal = ['', '&#129351;', '&#129352;', '&#129353;'];
       let html = '';
-      if (allOut && vote && vote.open)
+      if (allOut && vote && vote.open && !me.sittingOut)
         html += `<div class="votehead">&#11088; ${me.isCzar ? t('Everyone else is voting for the crowd favorite') : t('Crowd vote')}${
           vote.timed ? ` <span class="timer">&#9201; ${cd('vote')}</span>` : ''
         }${!vote.timed && !me.isCzar ? `<div class="fine">${t('The {n}-second timer starts when the Judge locks in.', { n: v.settings.vote })}</div>` : ''}</div>`;
-      else if (allOut && vote && !locked && !me.isCzar) html += `<div class="votehead done">${t('Votes are in — waiting for the Judge…')}</div>`;
+      else if (allOut && vote && !locked && !me.isCzar && !me.sittingOut) html += `<div class="votehead done">${t('Votes are in — waiting for the Judge…')}</div>`;
       html += `<div class="answers">${v.answers
         .map((cards, i) => {
           if (!cards) return `<div class="answer down"><span>${i + 1}</span></div>`;
@@ -1435,6 +1442,9 @@
         break;
       case 'vote':
         act('vote', { slot: +b.dataset.slot });
+        break;
+      case 'sit-out':
+        if (confirm(t("Sit out this round for 10 brand-new cards? You won't play a card or vote in the crowd vote this round."))) act('sitout');
         break;
       case 'swap-hand':
         if (confirm(t('Use 1 ⭐ to swap your whole hand for 10 brand-new cards?'))) {

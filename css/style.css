@@ -504,3 +504,4 @@ button.result { width: 100%; text-align: left; font: inherit; color: inherit; bo
 
 /* ---------- toasts: card-shaped, 12px side padding ---------- */
 .toast { border-radius: var(--r); padding: .7rem 12px; }
+.sitbtn { margin-top: -.2rem; }

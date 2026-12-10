@@ -358,3 +358,45 @@ for (let trial = 0; trial < 160; trial++) {
 }
 
 console.log('OK games', games, 'rounds', rounds);
+
+// ---- sitting out: a whole new hand, but no answer and no crowd vote this round
+{
+  const g = new Game(DECKS);
+  g.setDisplayHost();
+  ['A', 'B', 'C', 'D'].forEach((n, i) => g.join(n, null, ['😈', '🦄', '🌮', '🍕'][i]));
+  g.start('display');
+  const others = g.s.players.filter((p) => p.id !== g.s.czarId);
+  const sitter = others[0];
+  assert.strictEqual(g.sitOut(g.s.czarId).ok, false, "the Judge can't sit out");
+  const old = sitter.hand.slice();
+  assert.ok(g.sitOut(sitter.id).ok);
+  assert.strictEqual(sitter.hand.length, 10);
+  assert.ok(sitter.hand.every((c) => !old.includes(c)), 'brand-new cards');
+  assert.strictEqual(g.sitOut(sitter.id).ok, false, 'only once');
+  assert.strictEqual(g.submit(sitter.id, sitter.hand.slice(0, 1)).ok, false, 'no answer this round');
+  for (const p of others.slice(1)) g.submit(p.id, p.hand.slice(0, 1));
+  assert.strictEqual(g.s.phase, 'judging', 'the round goes on without the sitter');
+  assert.strictEqual(g.s.judgeOrder.length, 2);
+  while (g.s.revealed < g.s.judgeOrder.length) g.revealNext(g.s.czarId);
+  assert.strictEqual(g.castVote(sitter.id, 0).ok, false, 'no crowd vote');
+  assert.ok(!g._voters().some((p) => p.id === sitter.id));
+  const v = g.view(sitter.id);
+  assert.ok(v.me.sittingOut);
+  // after a played card you can't sit out
+  const g2 = new Game(DECKS);
+  g2.setDisplayHost();
+  ['A', 'B', 'C'].forEach((n, i) => g2.join(n, null, ['😈', '🦄', '🌮'][i]));
+  g2.start('display');
+  const p2 = g2.s.players.find((p) => p.id !== g2.s.czarId);
+  g2.submit(p2.id, p2.hand.slice(0, 1));
+  assert.strictEqual(g2.sitOut(p2.id).ok, false, 'already played');
+  // and it's only for this round
+  g.pick(g.s.czarId, [0, 1]);
+  for (const p of g.s.players) if (p.id !== g.s.czarId && p.id !== sitter.id && g.s.vote && g.s.vote.open) g.castVote(p.id, g.s.judgeOrder.findIndex((x) => x !== p.id));
+  if (g.s.phase === 'judging') g.tick(Date.now() + 30000);
+  g.nextRound('display');
+  if (g.s.phase === 'reveal') g.nextRound('display');
+  assert.strictEqual(g.s.phase, 'playing');
+  assert.ok(!g.s.sittingOut[sitter.id], 'back in next round');
+  console.log('OK sit out');
+}

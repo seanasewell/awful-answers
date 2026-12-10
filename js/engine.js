@@ -775,6 +775,7 @@
       const pl = this.player(byId);
       if (!pl) return fail('Unknown player.');
       if (byId === this.s.czarId) return fail('The Judge picks the places instead.');
+      if (this.s.sittingOut[byId]) return fail("You're sitting out this round.");
       const targetId = this.s.judgeOrder[slot];
       if (!targetId) return fail('Invalid vote.');
       if (byId === targetId) return fail("You can't vote for yourself.");
@@ -784,7 +785,7 @@
       return { ok: true };
     }
     _voters() {
-      return this.s.players.filter((pl) => pl.connected && pl.id !== this.s.czarId);
+      return this.s.players.filter((pl) => pl.connected && pl.id !== this.s.czarId && !this.s.sittingOut[pl.id]);
     }
     _checkVotesIn() {
       const v = this.s.vote;
@@ -864,6 +865,26 @@
       this.s.round--;
       this._startRound('New black card drawn');
       this.s.sittingOut = out;
+      return { ok: true };
+    }
+
+    // The free way to a new hand: sit out the whole round (no answer, no crowd vote).
+    sitOut(byId) {
+      const pl = this.player(byId);
+      if (!pl) return fail('Unknown player.');
+      if (this.s.phase !== 'playing') return fail('You can only sit out while cards are being played.');
+      if (byId === this.s.czarId) return fail("The Judge can't sit out.");
+      if (this.s.submissions[byId]) return fail('You already played a card this round.');
+      if (this.s.sittingOut[byId]) return fail("You're already sitting out this round.");
+      // Draw the new hand first, so none of the old cards can come straight back.
+      const old = pl.hand;
+      pl.hand = [];
+      this.s.sittingOut[byId] = true;
+      this._dealTo(pl, this.s.settings.handSize);
+      this.s.whiteDiscard.push(...old);
+      this._bump('{name} is sitting out this round for a new hand', { name: pl.name });
+      if (!this._eligible().length) this._abortRound(this._nextCzarId(), 'Everyone sat out — new round');
+      else this._checkAllIn();
       return { ok: true };
     }
 

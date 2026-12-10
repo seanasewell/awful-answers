@@ -77,6 +77,7 @@ Everything else is a fixed rule:
 - **Reveals:** the Judge always reveals answers one at a time.
 - **One answer per black card:** there are no Pick 2 / Pick 3 cards.
 - **Crowd vote:** once every answer is revealed, everyone except the Judge can tap their favorite while the Judge secretly ranks 🥇🥈🥉. There's no clock until the Judge locks in; then everyone gets 20 more seconds (phones buzz). Nobody sees a running tally or the Judge's picks, so nobody is swayed. Everyone picks a unique emoji when they join. The crowd favorite earns a ⭐ (ties all earn one) but no points. **Spend a ⭐ any round to swap your whole hand for 10 brand-new cards.** Tap "Use a star for a brand-new hand".
+- **Sit out for a new hand:** no ⭐? While cards are being played (and before you've played one), tap "Sit out this round for a new hand" to swap your whole hand for 10 brand-new cards. You sit out the whole round: no answer for the Judge and no crowd vote. You're back in next round.
 - **The results show:** when the Judge has locked in and the vote is over, the results come out one at a time on the TV and every phone: 🥉 3rd place, 🥈 2nd, then 🥇 1st front and center, then the ⭐ crowd favorite with the emojis of everyone who voted for it. Each shows the medal, the player's name and their card, and scores tick up as each place is revealed. The results stay up until **the next Judge** taps "Start the next round" on their phone, so everyone can laugh and look them over. (The host has a backup button on the TV.)
 
 
