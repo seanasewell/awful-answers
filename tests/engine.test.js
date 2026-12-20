@@ -115,9 +115,9 @@ function runShow(g, now) {
 }
 
 // ---- place points: 3/2/1, or 2/1 with two answers
-assert.deepStrictEqual(placePoints(5), [3, 2, 1]);
-assert.deepStrictEqual(placePoints(3), [3, 2, 1]);
-assert.deepStrictEqual(placePoints(2), [3, 2]);
+assert.deepStrictEqual(placePoints(5), [3], 'one winner per round');
+assert.deepStrictEqual(placePoints(3), [3]);
+assert.deepStrictEqual(placePoints(2), [3]);
 assert.deepStrictEqual(placePoints(1), [3]);
 
 
@@ -273,10 +273,11 @@ for (let trial = 0; trial < 160; trial++) {
   const others = g.s.players.filter((p) => p.id !== g.s.czarId);
   for (const p of others) g.submit(p.id, p.hand.slice(0, 1));
   while (g.s.revealed < 2) g.revealNext(g.s.czarId);
-  assert.strictEqual(g.places(), 2);
-  assert.ok(g.pick(g.s.czarId, [1, 0]).ok);
+  assert.strictEqual(g.places(), 1);
+  assert.strictEqual(g.pick(g.s.czarId, [1, 0]).ok, false, 'only one winner');
+  assert.ok(g.pick(g.s.czarId, [1]).ok);
   const sc = g.s.players.filter((p) => p.id !== g.s.czarId).map((p) => p.score).sort();
-  assert.deepStrictEqual(sc, [2, 3]);
+  assert.deepStrictEqual(sc, [0, 3]);
 }
 
 // ---- everyone leaves mid-game -> back to the lobby
@@ -303,7 +304,7 @@ for (let trial = 0; trial < 160; trial++) {
   for (const p of g.s.players) if (p.id !== g.s.czarId) g.submit(p.id, p.hand.slice(0, 1));
   while (g.s.revealed < g.s.judgeOrder.length) g.revealNext(g.s.czarId);
   assert.ok(g.s.vote && g.s.vote.open, 'the vote opens once every answer is out');
-  assert.ok(g.pick(g.s.czarId, [0, 1, 2]).ok);
+  assert.ok(g.pick(g.s.czarId, [0]).ok);
   const voter = g.s.players.find((p) => p.id !== g.s.czarId && p.id !== g.s.judgeOrder[0]);
   assert.ok(g.castVote(voter.id, 0).ok);
   const v = g.view(voter.id);
@@ -312,7 +313,7 @@ for (let trial = 0; trial < 160; trial++) {
   assert.ok(!('tally' in v.vote), 'no live tally');
   assert.strictEqual(v.myRanking, null, "players can't see the Judge's picks");
   assert.strictEqual(v.judgeLocked, true);
-  assert.deepStrictEqual(g.view(g.s.czarId).myRanking, [0, 1, 2], 'the Judge sees their own picks');
+  assert.deepStrictEqual(g.view(g.s.czarId).myRanking, [0], 'the Judge sees their own pick');
   assert.ok(!JSON.stringify(v).includes('"place"'), 'no places leak');
   g._closeVote();
   assert.strictEqual(g.s.phase, 'reveal');
@@ -336,7 +337,7 @@ for (let trial = 0; trial < 160; trial++) {
   const target = g.s.judgeOrder[0];
   const voters = g.s.players.filter((p) => p.id !== g.s.czarId && p.id !== target);
   for (const p of voters) g.castVote(p.id, 0);
-  g.pick(g.s.czarId, [2, 1, 0]);
+  g.pick(g.s.czarId, [2]);
   let now = Date.now();
   // the remaining voter (the target) has not voted, so time it out
   if (g.s.phase === 'judging') {
@@ -349,7 +350,7 @@ for (let trial = 0; trial < 160; trial++) {
   assert.strictEqual(crowd.kind, 'crowd');
   assert.strictEqual(crowd.winners[0].playerId, target);
   assert.deepStrictEqual(crowd.winners[0].voters.sort(), voters.map((p) => p.emoji).sort());
-  assert.strictEqual(v.show.items[2].place, 1, '1st place comes right before the crowd favorite');
+  assert.strictEqual(v.show.items[0].place, 1, 'the winner, then the crowd favorite');
   assert.ok(v.show.done && v.show.nextJudge, 'waits for the next Judge');
   g.tick(now + 60000);
   assert.strictEqual(g.s.phase, 'reveal');
@@ -391,7 +392,7 @@ console.log('OK games', games, 'rounds', rounds);
   g2.submit(p2.id, p2.hand.slice(0, 1));
   assert.strictEqual(g2.sitOut(p2.id).ok, false, 'already played');
   // and it's only for this round
-  g.pick(g.s.czarId, [0, 1]);
+  g.pick(g.s.czarId, [0]);
   for (const p of g.s.players) if (p.id !== g.s.czarId && p.id !== sitter.id && g.s.vote && g.s.vote.open) g.castVote(p.id, g.s.judgeOrder.findIndex((x) => x !== p.id));
   if (g.s.phase === 'judging') g.tick(Date.now() + 30000);
   g.nextRound('display');

@@ -73,9 +73,10 @@
     vote: VOTE_SECONDS, // crowd vote seconds
   };
 
-  // Always 3 / 2 / 1, no matter how many players (with two answers: 3 and 2).
+  // One winner per round, worth 3 points.
+  const WIN_POINTS = 3;
   function placePoints(n) {
-    return [3, 2, 1].slice(0, Math.min(3, n));
+    return n > 0 ? [WIN_POINTS] : [];
   }
 
   // Accept either the multi-language level format (window.DECKS) or a plain {white:[], black:[]} deck.
@@ -610,9 +611,9 @@
       return { ok: true };
     }
 
-    // How many places the Czar has to award this round
+    // How many places the Judge awards this round (one winner)
     places() {
-      return Math.min(3, this.s.judgeOrder.length);
+      return placePoints(this.s.judgeOrder.length).length;
     }
 
     // slots: answer positions in order of place, e.g. [2, 0, 1] = answer 2 is 1st, answer 0 is 2nd...

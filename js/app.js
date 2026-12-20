@@ -916,12 +916,9 @@
         <label class="setting">${t("Players' names on cards")} ${sel('personal', [['off', t('Off')], ['some', t('A sprinkle')], ['lots', t('Lots')]], st.personal)}</label>
         <div class="rules">
           <h3>${t('How it works')}</h3>
-          <p>${t('The Judge reveals the answers one at a time, then picks the best ones:')}</p>
-          <p class="rule-line">${t('🥇 1st gets 3 points')}</p>
-          <p class="rule-line">${t('🥈 2nd gets 2 points')}</p>
-          <p class="rule-line">${t('🥉 3rd gets 1 point')}</p>
+          <p>${t('The Judge reveals the answers one at a time, then picks one winner. 🥇 The winning card gets 3 points.')}</p>
           <p>${t('The first player to reach the points to win takes the game.')}</p>
-          <p>${t("While the Judge ranks the answers, everyone else has 20 seconds to vote for the crowd favorite. Nobody sees the votes or the Judge's picks until the results show: 🥉, then 🥈, then 🥇, then the ⭐ crowd favorite. A ⭐ buys you a brand-new hand if yours sucks.")}</p>
+          <p>${t("While the Judge decides, everyone else votes for the crowd favorite (20 seconds once the Judge locks in). Nobody sees the votes or the Judge's pick until the results: 🥇 the winner, then the ⭐ crowd favorite. A ⭐ buys you a brand-new hand if yours sucks.")}</p>
           <p>${t("Hate your hand and have no ⭐? Sit out a round for 10 brand-new cards — you don't play a card or vote that round.")}</p>
         </div>
       </div>`;
@@ -986,7 +983,8 @@
   // The results show: 🥉, then 🥈, then 🥇 front and center, then the ⭐ crowd favorite, then a countdown.
   function showHTML(sh, opts = {}) {
     const medal = { 1: '&#129351;', 2: '&#129352;', 3: '&#129353;' };
-    const label = { 1: t('1st place'), 2: t('2nd place'), 3: t('3rd place') };
+    const single = !sh.items.some((x) => x.kind === 'place' && x.place > 1) && sh.total <= 2;
+    const label = { 1: single ? t('Round winner') : t('1st place'), 2: t('2nd place'), 3: t('3rd place') };
     const newest = sh.items.length - 1;
     const card = (cards) => `<div class="card white podcard"><div class="txt">${cards.map(esc).join(' <span class="sep">/</span> ')}</div></div>`;
     const name = (x) => `<div class="pname">${x.emoji ? `<span class="em">${esc(x.emoji)}</span> ` : ''}${esc(x.name)}</div>`;
@@ -1130,7 +1128,11 @@
         html += allOut
           ? `<div class="dock"><button class="btn primary wide" data-a="pick"${A.rank.length < need ? ' disabled' : ''}>${
               A.rank.length < need
-                ? t('Tap your {place} (+{n})', { place: `${medal[nextPlace]} ${labels[nextPlace]}`, n: v.placePoints[nextPlace - 1] })
+                ? need === 1
+                  ? t('Tap the winning card (+{n})', { n: v.placePoints[0] })
+                  : t('Tap your {place} (+{n})', { place: `${medal[nextPlace]} ${labels[nextPlace]}`, n: v.placePoints[nextPlace - 1] })
+                : need === 1
+                ? t('Lock in the winner')
                 : t('Lock in the winners')
             }</button></div>${A.rank.length ? `<p class="center"><button class="link" data-a="rank-clear">${t('Start over')}</button></p>` : ''}`
           : `<div class="dock"><button class="btn primary wide" data-a="reveal">${t('Reveal answer {a} of {b}', { a: v.revealed + 1, b: n })}</button></div>`;
@@ -1451,6 +1453,7 @@
         const slot = Number(b.dataset.slot);
         const i = A.rank.indexOf(slot);
         if (i >= 0) A.rank.splice(i); // un-pick this one and anything ranked after it
+        else if (v.places === 1) A.rank = [slot]; // one winner: tapping another card switches to it
         else if (A.rank.length < v.places) A.rank.push(slot);
         refresh();
         break;
