@@ -916,7 +916,7 @@
         <label class="setting">${t("Players' names on cards")} ${sel('personal', [['off', t('Off')], ['some', t('A sprinkle')], ['lots', t('Lots')]], st.personal)}</label>
         <div class="rules">
           <h3>${t('How it works')}</h3>
-          <p>${t('The Judge reveals the answers one at a time, then picks one winner. 🥇 The winning card gets 3 points.')}</p>
+          <p>${t('The Judge reveals the answers one at a time, then picks one winner. 🥇 The winning card gets 1 point.')}</p>
           <p>${t('The first player to reach the points to win takes the game.')}</p>
           <p>${t("While the Judge decides, everyone else votes for the crowd favorite (20 seconds once the Judge locks in). Nobody sees the votes or the Judge's pick until the results: 🥇 the winner, then the ⭐ crowd favorite. A ⭐ buys you a brand-new hand if yours sucks.")}</p>
           <p>${t("Hate your hand and have no ⭐? Sit out a round for 10 brand-new cards — you don't play a card or vote that round.")}</p>

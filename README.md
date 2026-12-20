@@ -6,7 +6,7 @@ A Cards Against Humanity–style party game you can play on your phones from a G
 
 - No server or account needed. The host's browser runs the game, and players connect to it directly (WebRTC via [PeerJS](https://peerjs.com)).
 - There's no player limit. People can join before the game starts or partway through.
-- The Judge awards 🥇🥈🥉 places each round (3, 2 and 1 points), and the first to the points to win (12 by default) wins.
+- The Judge picks one winning card each round (1 point), and the first to the points to win (12 by default) wins.
 - If someone's phone sleeps or they refresh, they reconnect automatically with their hand and points.
 - If the host refreshes, the game is restored from their browser.
 - **English deck:** 695 white and 216 black cards, plus name cards. **Spanish deck:** 157 white and 62 black cards. The host can add custom cards in the lobby.
@@ -76,9 +76,9 @@ Everything else is a fixed rule:
 - **Late joiners:** People who join mid-game start level with whoever is in last place.
 - **Reveals:** the Judge always reveals answers one at a time.
 - **One answer per black card:** there are no Pick 2 / Pick 3 cards.
-- **Crowd vote:** once every answer is revealed, everyone except the Judge can tap their favorite while the Judge secretly ranks 🥇🥈🥉. There's no clock until the Judge locks in; then everyone gets 20 more seconds (phones buzz). Nobody sees a running tally or the Judge's picks, so nobody is swayed. Everyone picks a unique emoji when they join. The crowd favorite earns a ⭐ (ties all earn one) but no points. **Spend a ⭐ any round to swap your whole hand for 10 brand-new cards.** Tap "Use a star for a brand-new hand".
+- **Crowd vote:** once every answer is revealed, everyone except the Judge can tap their favorite while the Judge secretly picks the winner. There's no clock until the Judge locks in; then everyone gets 20 more seconds (phones buzz). Nobody sees a running tally or the Judge's picks, so nobody is swayed. Everyone picks a unique emoji when they join. The crowd favorite earns a ⭐ (ties all earn one) but no points. **Spend a ⭐ any round to swap your whole hand for 10 brand-new cards.** Tap "Use a star for a brand-new hand".
 - **Sit out for a new hand:** no ⭐? While cards are being played (and before you've played one), tap "Sit out this round for a new hand" to swap your whole hand for 10 brand-new cards. You sit out the whole round: no answer for the Judge and no crowd vote. You're back in next round.
-- **The results show:** when the Judge has locked in and the vote is over, the results come out one at a time on the TV and every phone: 🥉 3rd place, 🥈 2nd, then 🥇 1st front and center, then the ⭐ crowd favorite with the emojis of everyone who voted for it. Each shows the medal, the player's name and their card, and scores tick up as each place is revealed. The results stay up until **the next Judge** taps "Start the next round" on their phone, so everyone can laugh and look them over. (The host has a backup button on the TV.)
+- **The results show:** when the Judge has locked in and the vote is over, the results come out on the TV and every phone: 🥇 the round winner front and center, then the ⭐ crowd favorite with the emojis of everyone who voted for it. Each shows the medal, the player's name and their card, and the winner's score ticks up when they're revealed. The results stay up until **the next Judge** taps "Start the next round" on their phone, so everyone can laugh and look them over. (The host has a backup button on the TV.)
 
 
 **Language:** the picker in the top-right corner of the TV screen, next to Menu, sets the language for the screen and the cards. If you switch during a game, the cards change when the next game starts. Players pick their own language on the join page. To add another language, translate the list in `js/i18n.js` and add a deck file like `js/cards_es.js`.
@@ -100,12 +100,7 @@ To write your own, add them to the `personalWhite` / `personalBlack` lists in `j
 - Each round, one player is the **Judge**. The Judge reads the black card out loud and doesn't play.
 - Everyone else plays one white card.
 - Once everyone has played, the Judge reveals the answers one at a time (no names) and reads each one out.
-- The Judge ranks the answers, and each place earns points:
-  - 🥇 1st place: 3 points
-  - 🥈 2nd place: 2 points
-  - 🥉 3rd place: 1 point
-
-  Same points whatever the group size. With only two answers (like a 3-player game), it's 🥇 3 and 🥈 2.
+- The Judge picks one winning card. It earns 1 point.
 - Hands refill to 10 and the Judge role passes to the next player.
 - The first player to reach the points to win (a lobby setting, 12 by default) wins.
 

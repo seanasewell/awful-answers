@@ -261,6 +261,7 @@
       '{name} traded a point to reboot the universe': '{name} cambió un punto para reiniciar el universo',
       'Only the host can end the game.': 'Solo el anfitrión puede terminar el juego.',
       'Unknown action.': 'Acción desconocida.',
+      "The Judge reveals the answers one at a time, then picks one winner. 🥇 The winning card gets 1 point.": "El Juez revela las respuestas una por una y elige una ganadora. 🥇 La carta ganadora gana 1 punto.",
       "Tap the winning card (+{n})": "Toca la carta ganadora (+{n})",
       "Lock in the winner": "Confirmar al ganador",
       "The Judge reveals the answers one at a time, then picks one winner. 🥇 The winning card gets 3 points.": "El Juez revela las respuestas una por una y elige una ganadora. 🥇 La carta ganadora gana 3 puntos.",

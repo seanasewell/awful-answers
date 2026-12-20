@@ -73,8 +73,8 @@
     vote: VOTE_SECONDS, // crowd vote seconds
   };
 
-  // One winner per round, worth 3 points.
-  const WIN_POINTS = 3;
+  // One winner per round, worth 1 point.
+  const WIN_POINTS = 1;
   function placePoints(n) {
     return n > 0 ? [WIN_POINTS] : [];
   }

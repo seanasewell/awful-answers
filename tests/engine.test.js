@@ -115,10 +115,10 @@ function runShow(g, now) {
 }
 
 // ---- place points: 3/2/1, or 2/1 with two answers
-assert.deepStrictEqual(placePoints(5), [3], 'one winner per round');
-assert.deepStrictEqual(placePoints(3), [3]);
-assert.deepStrictEqual(placePoints(2), [3]);
-assert.deepStrictEqual(placePoints(1), [3]);
+assert.deepStrictEqual(placePoints(5), [1], 'one winner per round, 1 point');
+assert.deepStrictEqual(placePoints(3), [1]);
+assert.deepStrictEqual(placePoints(2), [1]);
+assert.deepStrictEqual(placePoints(1), [1]);
 
 
 // ---- many full games across settings
@@ -277,7 +277,7 @@ for (let trial = 0; trial < 160; trial++) {
   assert.strictEqual(g.pick(g.s.czarId, [1, 0]).ok, false, 'only one winner');
   assert.ok(g.pick(g.s.czarId, [1]).ok);
   const sc = g.s.players.filter((p) => p.id !== g.s.czarId).map((p) => p.score).sort();
-  assert.deepStrictEqual(sc, [0, 3]);
+  assert.deepStrictEqual(sc, [0, 1]);
 }
 
 // ---- everyone leaves mid-game -> back to the lobby
