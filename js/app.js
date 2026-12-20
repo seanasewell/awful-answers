@@ -947,6 +947,31 @@
     </div>`;
   }
 
+  // Full screen for the TV: hides the browser so it looks like an app.
+  function fsElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+  function fsSupported() {
+    const el = document.documentElement;
+    return !!(el.requestFullscreen || el.webkitRequestFullscreen);
+  }
+  function fullscreenBtn() {
+    if (!fsSupported()) return '';
+    const on = !!fsElement();
+    return `<button class="btn small ghost tv-fs" data-a="fullscreen" title="${t(on ? 'Exit full screen' : 'Full screen')}">${on ? '&#10005;' : '&#9974;'} ${t(on ? 'Exit full screen' : 'Full screen')}</button>`;
+  }
+  function toggleFullscreen() {
+    const el = document.documentElement;
+    try {
+      if (fsElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else {
+        const r = (el.requestFullscreen || el.webkitRequestFullscreen).call(el, { navigationUI: 'hide' });
+        if (r && r.catch) r.catch(() => {});
+      }
+    } catch (e) {}
+  }
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) => document.addEventListener(ev, () => render()));
+
   // After the results: only the next Judge (or the host, as a backup) starts the next round.
   function nextRoundCTA(sh, opts) {
     const nj = sh.nextJudge;
@@ -1311,7 +1336,7 @@
       v.phase === 'lobby'
         ? ''
         : `<div class="tv-join"><div class="qr">${qrSVG(url)}</div><div><div class="fine">${t('Join any time')}</div><div class="tv-code">${esc(A.code)}</div></div></div>`;
-    const menu = `<div class="tv-menurow"><button class="btn small ghost tv-menu" data-a="sheet" data-s="menu">&#9776; ${t('Menu')}</button>${langPicker()}</div>`;
+    const menu = `<div class="tv-menurow">${fullscreenBtn()}<button class="btn small ghost tv-menu" data-a="sheet" data-s="menu">&#9776; ${t('Menu')}</button>${langPicker()}</div>`;
     return `${menu}<div class="tv-panel"><h2>${t('Scoreboard')}</h2>${targetLine(v)}${scoreListHTML(A.mode === 'host')}${join}</div>`;
   }
 
@@ -1498,6 +1523,9 @@
       }
       case 'share':
         navigator.share({ title: GAME_NAME, text: t('Join my {game} game!', { game: GAME_NAME }), url: shareUrl() }).catch(() => {});
+        break;
+      case 'fullscreen':
+        toggleFullscreen();
         break;
       case 'sheet':
         A.sheet = b.dataset.s;

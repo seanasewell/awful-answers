@@ -261,6 +261,8 @@
       '{name} traded a point to reboot the universe': '{name} cambió un punto para reiniciar el universo',
       'Only the host can end the game.': 'Solo el anfitrión puede terminar el juego.',
       'Unknown action.': 'Acción desconocida.',
+      "Full screen": "Pantalla completa",
+      "Exit full screen": "Salir de pantalla completa",
       "Hate your hand and have no ⭐? Sit out a round for 10 brand-new cards — you don't play a card or vote that round.": "¿Odias tu mano y no tienes ⭐? Descansa una ronda a cambio de 10 cartas nuevas — esa ronda no juegas carta ni votas.",
       "Sit out this round for a new hand": "Descansa esta ronda y recibe una mano nueva",
       "Sit out this round for 10 brand-new cards? You won't play a card or vote in the crowd vote this round.": "¿Descansar esta ronda a cambio de 10 cartas nuevas? No jugarás carta ni votarás por la favorita del público en esta ronda.",
